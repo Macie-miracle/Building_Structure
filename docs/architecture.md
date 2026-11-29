@@ -83,7 +83,10 @@ flowchart TB
 | `rcstruct.modeller` | Modeller commands (placement, bulk placement, pile groups, copy, move, mirror, array, copy-to-levels, edit, rename, storey height, selection) |
 | `rcstruct.io` | Save/load, version history, restore, autosave |
 | `rcstruct.samples` | The sample 5-storey building on bored piles with basement wall and rooftop pool |
-| `rcstruct.gui` | Interim app: local web server + single-page UI (projects, 3D model, loads, materials, cover & laps, codes) |
+| `rcstruct.webapi` | JSON entry point used by the browser app (Pyodide runs the package in the browser) |
+| `rcstruct.newproject` | New Project properties: validation, floor schedule, grid, project creation |
+| `rcstruct.webbuild` | Builds the static site (`web/` + Python sources) for Cloudflare Pages or local use |
+| `rcstruct.gui` | Desktop launcher: builds and serves the web app on 127.0.0.1:8765 |
 | `rcstruct.viewer` | Resolves elements to 3D primitives for viewers |
 | `rcstruct.cli` | `rcstruct codes | params | material | sample | info | combos | units | export-json` |
 

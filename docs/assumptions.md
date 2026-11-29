@@ -65,6 +65,10 @@ on the assumptions below. Each one can be changed. Please answer the open questi
 5. **Desktop icon:** an early app window (`python -m rcstruct gui`) runs in the browser from a local server.
    `scripts/install_windows.ps1` installs it and creates a "Building Structure" Desktop shortcut. This interim UI
    will be replaced by the Electron app.
+6. **Web app (Nov 2026):** the app runs in the browser (Pyodide runs the Python engine), hosted on
+   Cloudflare Pages (free). Projects are saved as `.rcs.json` files in `projects/` of this private repository
+   through the GitHub API, with a fine-grained token kept in the browser. The Desktop icon serves the same site
+   locally. New projects default to BS 8110.
 
 ### BS 8110 assumptions to verify
 * Strengths are **cube** strengths (fcu). With the BS module, `ConcreteMaterial.fc` is fcu, and grade names are "C35 (fcu)".

@@ -12,9 +12,17 @@ Manager, grid modeller, materials, soil input, loads and load combinations.
 | Traceability | every computed value carries its formula, substituted numbers and clause |
 | File | documented JSON project file with version history and autosave |
 
+### Web app
+
+Runs in the browser with nothing to install, and saves projects as files in this GitHub repository (folder
+`projects/`). It includes the **New Project** tab (floors, floor schedule, structural grid, live plan and
+elevation previews). See the [web app guide](docs/web-app.md) for the access token and Cloudflare Pages hosting.
+
+### Command line
+
 ```bash
 pip install -e ".[test]"
-python -m pytest                                   # 113 verification & unit tests
+python -m pytest                                   # verification & unit tests
 rcstruct material EN1992-1-1 --fc 30 --fy 500      # traced material properties
 rcstruct sample building.rcs.json --code BS        # sample 5-storey building on bored piles
 rcstruct info building.rcs.json
@@ -27,10 +35,11 @@ powershell -ExecutionPolicy Bypass -File scripts\install_windows.ps1
 ```
 
 This installs Python 3.12 with winget if needed, installs the app for your user, and creates a **Building Structure**
-icon on the Desktop. The icon opens the app in your browser. It works offline, and projects are saved in
-`Documents\Building Structure Projects`. On any OS you can also run `python -m rcstruct gui`.
+icon on the Desktop. The icon serves the same web app from your computer and opens it in your browser
+(an internet connection is needed). On any OS you can also run `python -m rcstruct gui`.
 
 Documentation:
+[web app](docs/web-app.md) ·
 [architecture](docs/architecture.md) ·
 [assumptions & open questions](docs/assumptions.md) ·
 [user guide](docs/user-guide-phase1.md) ·

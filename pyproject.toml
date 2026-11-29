@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rcstruct"
-version = "0.1.0"
+version = "0.2.0"
 description = "RC structural analysis, design and detailing - Phase 1 core (data model, units, code manager, modeller, materials, loads)"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -21,9 +21,6 @@ building-structure = "rcstruct.gui:main"
 
 [tool.setuptools.packages.find]
 include = ["rcstruct*"]
-
-[tool.setuptools.package-data]
-"rcstruct.gui" = ["static/*", "static/vendor/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

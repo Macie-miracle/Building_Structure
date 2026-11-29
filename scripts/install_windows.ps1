@@ -28,7 +28,7 @@ $pyw = Join-Path (Split-Path $exe) "pythonw.exe"
 if (-not (Test-Path $pyw)) { $pyw = $exe }
 
 # 4. Desktop shortcut with the app icon
-$icon = Join-Path $repo "rcstruct\gui\static\icon.ico"
+$icon = Join-Path $repo "web\icon.ico"
 $desktop = [Environment]::GetFolderPath("Desktop")
 $lnk = Join-Path $desktop "Building Structure.lnk"
 $sh = New-Object -ComObject WScript.Shell
