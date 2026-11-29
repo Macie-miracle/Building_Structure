@@ -1,8 +1,4 @@
-# project-all-in-one
-
-ArchiBuild Pro - all-in-one architecture, structural and MEP design software.
-
-## Structural module: RC analysis, design & detailing (`rcstruct`)
+# Building_Structure
 
 Software for the analysis, design, 3D modelling, drawing production and documentation of reinforced
 concrete structures, built in phases. **Phase 1 (core) is in this repository:** data model, units, Code
