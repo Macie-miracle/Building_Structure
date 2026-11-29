@@ -23,24 +23,30 @@ KN = 1e3
 MPA = 1e6
 
 
-def build_sample_project(code: str = "EC2") -> Project:
-    if code.upper() in ("EC2", "EN1992-1-1"):
+def build_sample_project(code: str = "BS") -> Project:
+    code = code.upper()
+    if code in ("BS", "BS8110"):
+        cs = CodeSet(concrete="BS8110")
+        conc_col, conc, rebar = "C40 (fcu)", "C35 (fcu)", "B500B"
+        exp_int, exp_ground, exp_pool = "mild", "against_blinding", "severe"
+        live, live_occ = 3.0 * KPA, "office"
+    elif code in ("EC2", "EN1992-1-1"):
         cs = CodeSet(concrete="EN1992-1-1")
         conc_col, conc, rebar = "C35/45", "C30/37", "B500B"
         exp_int, exp_ground, exp_pool = "XC1", "XC2", "XD2"
         live, live_occ = 3.0 * KPA, "B"
-    elif code.upper() in ("ACI", "ACI318-19"):
+    elif code in ("ACI", "ACI318-19"):
         cs = CodeSet(concrete="ACI318-19")
         conc_col, conc, rebar = "f'c 35 MPa", "f'c 28 MPa", "ASTM A615 Gr 60"
         exp_int, exp_ground, exp_pool = "not_exposed", "cast_against_earth", "exposed_to_weather"
         live, live_occ = 2.4 * KPA, "office"
     else:
-        raise ValueError("code must be 'EC2' or 'ACI'")
+        raise ValueError("code must be 'BS', 'EC2' or 'ACI'")
 
     p = Project(info=ProjectInfo(name="Sample – 5-storey RC building on bored piles", number="RC-0001"),
                 code_set=cs)
     p.materials = MaterialLibrary.for_code(p.concrete_code())
-    p.materials.add(ConcreteMaterial("Pile concrete", 32 * MPA if code.upper() != "EC2" else 30 * MPA,
+    p.materials.add(ConcreteMaterial("Pile concrete", {"BS": 40 * MPA, "EC2": 30 * MPA}.get(code, 32 * MPA),
                                      standard=cs.concrete))
     p.defaults = {"*": {"concrete": conc, "rebar": rebar, "exposure": exp_int, "fire_rating": 90},
                   "column": {"concrete": conc_col, "fire_rating": 120}}
@@ -99,7 +105,8 @@ def build_sample_project(code: str = "EC2") -> Project:
                                              PlanPoint.at("4", "C"), PlanPoint.at("2", "C")],
                                    base=LevelRef("Roof"), top=LevelRef("Roof", 1.8), wall_thickness=0.3,
                                    base_thickness=0.3, water_depth=1.5, tank_type="pool_elevated",
-                                   tightness_class=1, exposure=exp_pool))
+                                   tightness_class=1, exposure=exp_pool,
+                                   concrete="C40 (fcu)" if code.startswith("BS") else None))
 
     # Soil investigation
     p.boreholes = [
@@ -123,7 +130,8 @@ def build_sample_project(code: str = "EC2") -> Project:
               LoadCase("LL", "L", "Office imposed load", occupancy=live_occ, reducible=True),
               LoadCase("LR", "Lr", "Roof imposed load", occupancy="H"),
               LoadCase("WX", "W", "Wind +X (illustrative)"), LoadCase("WY", "W", "Wind +Y (illustrative)"),
-              LoadCase("EX", "E", "Seismic X (illustrative)"), LoadCase("EY", "E", "Seismic Y (illustrative)"),
+              *([] if code.startswith("BS") else
+                [LoadCase("EX", "E", "Seismic X (illustrative)"), LoadCase("EY", "E", "Seismic Y (illustrative)")]),
               LoadCase("H", "H", "At-rest earth pressure + surcharge on basement walls"),
               LoadCase("POOL", "F", "Pool water")]:
         p.add_load_case(c)
@@ -148,8 +156,9 @@ def build_sample_project(code: str = "EC2") -> Project:
         z = p.levels[lvl].elevation
         p.add_load(PointLoad("WX", position=(cx, cy, z), force=(60 * KN, 0.0, 0.0)))
         p.add_load(PointLoad("WY", position=(cx, cy, z), force=(0.0, 80 * KN, 0.0)))
-        p.add_load(PointLoad("EX", position=(cx, cy, z), force=(150 * KN * z / 18.0, 0.0, 0.0)))
-        p.add_load(PointLoad("EY", position=(cx, cy, z), force=(0.0, 150 * KN * z / 18.0, 0.0)))
+        if "EX" in p.load_cases:
+            p.add_load(PointLoad("EX", position=(cx, cy, z), force=(150 * KN * z / 18.0, 0.0, 0.0)))
+            p.add_load(PointLoad("EY", position=(cx, cy, z), force=(0.0, 150 * KN * z / 18.0, 0.0)))
 
     p.generate_combinations()
     return p

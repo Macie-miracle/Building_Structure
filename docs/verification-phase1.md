@@ -44,6 +44,21 @@ The tolerance is ±0.1 %, tighter than the ±1 % acceptance limit in the brief. 
 | θi | 5.2(5) | l = 17.5 m, m = 20 | 1/200·(2/3)·0.7246 = 0.002415 |
 | wmax | Table 7.1N | XC1 / XS3 | 0.4 / 0.3 mm |
 
+## BS 8110-1:1997 + Amd 3 (`tests/test_bs8110.py`)
+
+| Check | Clause | Input | Hand result |
+|---|---|---|---|
+| Ec | BS 8110-2 7.2 | fcu 35 | 20 + 0.2·35 = 27 kN/mm² |
+| Stress block | 3.4.4.4 | fcu 35 | 0.67·35/1.5 = 15.63 MPa, depth 0.9x |
+| fyd | Table 2.2 (Amd 3) | fy 500 | 500/1.05 = 476 MPa |
+| Cover | Table 3.3, 3.3.1.4 | 10 cases | 25/20/35/30/40/40/50/25/75/40 mm; severe exposure with C35 is rejected |
+| Steel limits | Table 3.25, 3.12.6 | beam 300 × 600; column 400²; mild-steel slab | 0.13 %, 4 %; 0.4 %, 6 %; 0.24 % |
+| Anchorage | 3.12.8.3–4 | φ20, fcu 30, fy 500 | 476·20/(4·0.5·√30) = 869 mm; compression ×0.5/0.63 |
+| Laps | 3.12.8.11–13 | normal / top-corner / minimum | 1.0·lb, 1.4·lb, 300 mm |
+| Spacing, crack, notional | 3.12.11.1, 3.2.4.1, 3.1.4.2 | | hagg + 5 mm, 0.3 mm, 1.5 % Gk |
+| Combinations | Table 2.1, BS 8110-2 3.3 | G, Q, W, H | 1.4G + 1.6Q, 1.0G + 1.6Q, 1.4G ± 1.4W, 1.0G ± 1.4W, 1.2(G + Q + W), earth 1.4; SLS 1.0 / 0.8 |
+| Imposed load reduction | BS 6399-1 Table 2 | 1–12 floors | 0/10/20/30/40/50 % |
+
 ## Load codes (`tests/test_load_codes.py`)
 
 * ASCE 7-22 §2.3.1: for D, L, Lr and W the generator gives exactly the 9 expected strength combinations (with ± wind).

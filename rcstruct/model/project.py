@@ -26,8 +26,7 @@ class ProjectInfo:
     designer: str = ""
     checker: str = ""
     approver: str = ""
-    language: str = "en"
-    second_language: str | None = None  # bilingual reports/drawings (Phase 8)
+    language: str = "en"  # reports and drawings are English-only (decided 2026-11-29)
 
 
 @dataclass

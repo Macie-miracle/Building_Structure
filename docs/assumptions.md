@@ -51,15 +51,31 @@ on the assumptions below. Each one can be changed. Please answer the open questi
 22. Soil profiles between boreholes are interpolated by inverse-distance weighting of layer interfaces when boreholes log
     the same layer sequence. Otherwise the nearest borehole is used and the location should be reviewed.
 
-## Open questions
+## Answers received (2026-11-29)
 
-1. **Priority codes after ACI/EC2:** which concrete codes and National Annexes matter most to you (e.g. TCVN 5574,
-   IS 456, AS 3600, Singapore/Malaysia NA)? Which second language should be built first (Khmer, Vietnamese, Thai)?
-2. **Desktop stack:** is Electron + React acceptable, or do you need a native Qt application?
-3. **DWG support:** the ODA/Teigha SDK needs a commercial licence. Should we budget for it, or start with DXF only via open-source
-   libraries?
-4. **Licensing/activation:** do you have a preferred licensing provider, or should we build our own?
-5. **Repository:** the README calls the repo "ArchiBuild Pro – architecture, structural and MEP". Should this RC software stay in
-   this repo as the structural module, or move to its own repo?
-6. **Verification sources:** which worked-example sets are you licensed to use for the ±1 % benchmarks (ACI design
-   handbook SP-17, Concrete Centre / IStructE manuals, others)?
+1. **Codes:** BS codes are the priority. **BS 8110-1:1997 (Amd 3)** with **BS 8110 Table 2.1 / BS 6399-1** load
+   combinations is now implemented (`BS8110`, `BS8110-loads`). Next up are BS 8004 (foundations, Phase 4), BS 8007
+   (liquid-retaining, Phase 5) and BS 8666 (shape codes / BBS, Phase 6).
+   **Language:** English only. The bilingual option has been removed from the plan and the data model.
+2. **Desktop:** web-based desktop app, Electron + React + Three.js (confirmed).
+3. **DWG:** export to DWG with no paid licence. The ODA/Teigha SDK is ruled out. The approach (free ODA File Converter
+   vs GPL LibreDWG vs DXF only) is waiting on Miracle's choice.
+4. **Repository:** the software moves to its own repository. That repository has to be created first.
+
+### BS 8110 assumptions to verify
+* Strengths are **cube** strengths (fcu). With the BS module, `ConcreteMaterial.fc` is fcu, and grade names are "C35 (fcu)".
+* γm for reinforcement is 1.05, per Amendment 3:2005. Profiles can restore the original 1.15.
+* Cover follows Table 3.3 (exposure × grade) with ≥ bar size, 75 mm against earth and 40 mm against blinding. BS 8500 cover
+  (which Amd 3 points to) and Table 3.4 fire cover are not modelled yet.
+* Flexural tensile strength 0.36·√fcu is used for `fct`. **This value should be checked against BS 8110-2.**
+* BS 6399-1 reductions use the Table 2 floor count for columns, walls and foundations. The beam area reduction (§5.2) is not
+  applied, which is conservative.
+* BS 8110 has no seismic combinations, so seismic load cases are rejected with a message. Accidental combinations
+  (BS 8110-2 §2.6) are not generated yet.
+* The sample project now defaults to BS 8110 and has no seismic cases.
+
+## Remaining open questions
+
+1. **Licensing/activation:** do you have a preferred licensing provider, or should we build our own?
+2. **Verification sources:** which worked-example sets are you licensed to use for the ±1 % benchmarks? For BS 8110:
+   the IStructE manual, Reynolds handbook, or Mosley & Bungey?

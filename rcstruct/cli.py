@@ -105,14 +105,14 @@ def main(argv: list[str] | None = None) -> int:
 
     s = sub.add_parser("material", help="concrete / rebar properties with clause references")
     s.add_argument("code")
-    s.add_argument("--fc", type=float, required=True, help="f'c / fck in MPa")
+    s.add_argument("--fc", type=float, required=True, help="f'c / fck (cylinder) or fcu (cube, BS 8110) in MPa")
     s.add_argument("--fy", type=float, help="fy / fyk in MPa")
     s.add_argument("--units", default="SI", choices=list(U.UNIT_SYSTEMS))
     s.set_defaults(fn=_cmd_material)
 
     s = sub.add_parser("sample", help="write the sample 5-storey project")
     s.add_argument("out")
-    s.add_argument("--code", default="EC2", choices=["EC2", "ACI"])
+    s.add_argument("--code", default="BS", choices=["BS", "EC2", "ACI"])
     s.set_defaults(fn=_cmd_sample)
 
     s = sub.add_parser("info", help="summarise and validate a project")

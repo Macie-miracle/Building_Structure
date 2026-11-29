@@ -10,7 +10,7 @@ Manager, grid modeller, materials, soil input, loads and load combinations.
 
 | | |
 |---|---|
-| Codes (Phase 1) | ACI 318-19, EN 1992-1-1 (+ National Annex profiles), ASCE 7-22, EN 1990 |
+| Codes (Phase 1) | BS 8110 + BS 6399 loads, ACI 318-19, EN 1992-1-1 (+ National Annex profiles), ASCE 7-22, EN 1990 |
 | Elements | columns, beams (incl. tie/transfer), slabs (all types), walls, footings, piles, pile caps, rafts, stairs, retaining walls, pools/tanks, corbels & misc. |
 | Units | SI and Imperial, switchable at any time (model stored in SI) |
 | Traceability | every computed value carries its formula, substituted numbers and clause |
@@ -18,9 +18,9 @@ Manager, grid modeller, materials, soil input, loads and load combinations.
 
 ```bash
 pip install -e ".[test]"
-python -m pytest                                   # 89 verification & unit tests
+python -m pytest                                   # 110 verification & unit tests
 rcstruct material EN1992-1-1 --fc 30 --fy 500      # traced material properties
-rcstruct sample building.rcs.json --code ACI       # sample 5-storey building on bored piles
+rcstruct sample building.rcs.json --code BS        # sample 5-storey building on bored piles
 rcstruct info building.rcs.json
 ```
 

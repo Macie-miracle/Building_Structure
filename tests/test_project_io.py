@@ -10,7 +10,7 @@ from rcstruct.model import AreaLoad, GridSystem, LoadCase, RectangularSection
 from rcstruct.samples import build_sample_project
 
 
-@pytest.mark.parametrize("code", ["EC2", "ACI"])
+@pytest.mark.parametrize("code", ["BS", "EC2", "ACI"])
 def test_sample_project_builds_clean(code):
     p = build_sample_project(code)
     kinds = {e.kind for e in p.elements.values()}

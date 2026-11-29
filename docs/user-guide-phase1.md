@@ -88,7 +88,7 @@ are kept when combinations are regenerated.
 | Key | Content |
 |---|---|
 | `format`, `schema_version` | `"rcstruct-project"`, integer (current: 1). Newer files are refused by older software. |
-| `info` | name, number, client, location, designer, checker, approver, language, second_language |
+| `info` | name, number, client, location, designer, checker, approver, language (English only) |
 | `unit_system` | `"SI"` or `"Imperial"` (display only) |
 | `code_set` | code id or profile name per area |
 | `profiles` | user code profiles: `name`, `base_code`, `overrides`, `audit[]`, `locked` |

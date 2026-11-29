@@ -23,8 +23,8 @@ flowchart TB
   end
 
   subgraph CODES["Code modules (plug-ins)"]
-    ACI[ACI 318-19] --- EC2[EN 1992-1-1 + NA profiles] --- ASCE[ASCE 7-22] --- EN0[EN 1990]
-    LATER[Planned: ACI 318-25, IS 456, AS 3600, TCVN 5574, EC7, ACI 350, BS 8666 …]
+    BS[BS 8110 + BS 6399 loads] --- ACI[ACI 318-19] --- EC2[EN 1992-1-1 + NA profiles] --- ASCE[ASCE 7-22] --- EN0[EN 1990]
+    LATER[Planned: BS 8004, BS 8007, BS 8666, EN 1997, ACI 350 …]
   end
 
   subgraph ENGINE["Analysis engine (Phase 2): Rust, sparse multi-threaded solver"]
@@ -37,7 +37,7 @@ flowchart TB
   end
 
   subgraph OUT["Outputs (Phases 7–8)"]
-    DWG[DWG/DXF/PDF drawings] --- IFC[IFC 4 with rebar] --- DOC[PDF/DOCX/XLSX reports · QTO]
+    DWG[DWG/DXF/PDF drawings, no paid SDK] --- IFC[IFC 4 with rebar] --- DOC[PDF/DOCX/XLSX reports · QTO, English]
   end
 
   UI <--> PY
@@ -58,7 +58,7 @@ flowchart TB
 |---|---|---|
 | Core language (Phase 1) | Python 3.10+, no runtime dependencies | The brief asks for a Python API for scripting and parametric design. Writing the data model, code modules and modeller in Python makes them the API from day one. |
 | FEM solver (Phase 2) | Rust crate with Python bindings (PyO3) | Matches the brief (C++ or Rust). Rust gives memory safety with C++-level speed and easy multithreading. The solver reads the same JSON model. |
-| Application | Electron + React + Three.js, with an optional web build from the same code | One UI codebase serves desktop and web, and Three.js covers the 3D model and rebar views. Qt stays a fallback if native CAD performance becomes the limit. |
+| Application | Electron + React + Three.js (web-based desktop app, confirmed by Miracle) | One UI codebase serves desktop and web, and Three.js covers the 3D model and rebar views. |
 | Internal units | SI base (N, m, Pa) everywhere; units applied only at input/display | Switching SI/imperial never touches stored numbers, so there are no rounding drifts or conversion bugs inside design code. |
 | Code modules | One class per code edition, numeric constants exposed as named `CodeParameter`s with clause references | Nothing hard-coded: National Annexes, company standards and local amendments are `CodeProfile`s (overrides + audit trail) over the same module. |
 | Calculation output | Every code method returns a `CalcTrace` of lines (symbol, symbolic formula, substituted formula, result, clause) and checks (demand, capacity, utilisation, pass/fail) | Reports in Phase 8 render traces directly, so every printed line carries its clause. |
@@ -79,7 +79,7 @@ flowchart TB
 | `rcstruct.model.soil` | Borehole logs (SPT N, CPT qc, cu, φ, γ, groundwater), σ'v, automatic soil profile between boreholes |
 | `rcstruct.model.loads` | Load categories, load cases, point/line/area/surface-pressure/temperature loads, combinations, pattern live-load layouts |
 | `rcstruct.model.project` | `Project` root: info, code set, profiles, materials, sections, grids, levels, elements, loads, combinations, boreholes, validation |
-| `rcstruct.codes` | Code module interface, `CodeRegistry`, `CodeProfile`, `CodeSet`, `CodeManager`; ACI 318-19, EN 1992-1-1, ASCE 7-22, EN 1990 |
+| `rcstruct.codes` | Code module interface, `CodeRegistry`, `CodeProfile`, `CodeSet`, `CodeManager`; BS 8110 + BS 6399 loads, ACI 318-19, EN 1992-1-1, ASCE 7-22, EN 1990 |
 | `rcstruct.modeller` | Modeller commands (placement, bulk placement, pile groups, copy, move, mirror, array, copy-to-levels, edit, rename, storey height, selection) |
 | `rcstruct.io` | Save/load, version history, restore, autosave |
 | `rcstruct.samples` | The sample 5-storey building on bored piles with basement wall and rooftop pool |
@@ -130,7 +130,7 @@ Results (Phase 2) and reinforcement (Phase 6) attach to elements by id: `Analysi
 
 ## Code-module interface
 
-`ConcreteCode` (implemented: ACI 318-19, EN 1992-1-1):
+`ConcreteCode` (implemented: BS 8110, ACI 318-19, EN 1992-1-1):
 
 | Method | Result symbols |
 |---|---|
@@ -146,7 +146,7 @@ Results (Phase 2) and reinforcement (Phase 6) attach to elements by id: `Analysi
 | `pattern_loading_clause()` | text |
 | `geometric_imperfection(height, n_members)` | `theta_i` |
 
-`LoadCode` (implemented: ASCE 7-22, EN 1990):
+`LoadCode` (implemented: BS 8110 Table 2.1 / BS 6399-1, ASCE 7-22, EN 1990):
 
 | Method | Notes |
 |---|---|
@@ -163,6 +163,6 @@ Phase 3 adds member design methods (`flexure`, `shear`, `torsion`, `pm_interacti
 4. Foundations: piles, pile caps, footings, rafts, geotechnical reports
 5. Special structures: retaining walls, pools and water-retaining structures
 6. Detailing: rebar engine, 3D rebar, clash detection, BBS
-7. Drawings and BIM: 2D drawings, DWG/PDF/IFC export
-8. Documents: report templates, QTO, cost estimate, bilingual output
+7. Drawings and BIM: 2D drawings, DWG (no paid SDK) / PDF / IFC export
+8. Documents: report templates, QTO, cost estimate (English only)
 9. QA and release: verification manual, user manual, tutorials, installer, licensing

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .aci318 import ACI318_19
+from .bs8110 import BS8110, BS8110Loads
 from .asce7 import ASCE7_22
 from .base import CodeModule, CodeProfile
 from .ec2 import EN1992_1_1
@@ -14,8 +15,8 @@ from .en1990 import EN1990
 # Codes named in the requirements, to be delivered in later phases. The Code
 # Manager lists them so users can see what is coming; they cannot be selected.
 PLANNED_CODES: dict[str, list[str]] = {
-    "concrete": ["ACI318-25", "BS8110", "IS456", "AS3600", "CSA-A23.3", "GB50010", "TCVN5574:2018"],
-    "loads": ["EN1991", "BS6399", "IS875", "AS/NZS1170", "TCVN2737"],
+    "concrete": ["ACI318-25", "IS456", "AS3600", "CSA-A23.3", "GB50010", "TCVN5574:2018"],
+    "loads": ["EN1991", "IS875", "AS/NZS1170", "TCVN2737"],
     "seismic": ["ASCE7-22+ACI318-Ch18", "EN1998", "IS1893+IS13920", "TCVN9386"],
     "geotech": ["EN1997", "AASHTO-LRFD", "FHWA-GEC", "IS2911", "BS8004", "API-RP-2A"],
     "liquid": ["ACI350", "EN1992-3", "BS8007", "IS3370"],
@@ -24,7 +25,7 @@ PLANNED_CODES: dict[str, list[str]] = {
 }
 
 # Natural pairings used when a project picks a concrete code.
-DEFAULT_LOAD_CODE = {"ACI318-19": "ASCE7-22", "EN1992-1-1": "EN1990"}
+DEFAULT_LOAD_CODE = {"ACI318-19": "ASCE7-22", "EN1992-1-1": "EN1990", "BS8110": "BS8110-loads"}
 
 
 class CodeRegistry:
@@ -101,7 +102,7 @@ def _builtin_profiles() -> list[CodeProfile]:
 
 def default_registry() -> CodeRegistry:
     reg = CodeRegistry()
-    for cls in (ACI318_19, EN1992_1_1, ASCE7_22, EN1990):
+    for cls in (ACI318_19, EN1992_1_1, BS8110, ASCE7_22, EN1990, BS8110Loads):
         reg.register(cls)
     for prof in _builtin_profiles():
         reg.add_profile(prof)
