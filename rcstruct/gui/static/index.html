@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Building Structure</title>
+<link rel="icon" href="/icon.svg">
+<style>
+  :root { --bg:#f5f7fa; --panel:#fff; --ink:#1b2430; --muted:#5b6776; --line:#dde3ea; --accent:#1f4e79; --ok:#1e7d4f; --bad:#b3261e; --warn:#a15c00; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#12161c; --panel:#1b212a; --ink:#e6ebf1; --muted:#9aa6b4; --line:#2c3440; --accent:#6aa5dc; --ok:#4cc38a; --bad:#ff8a80; --warn:#f0b35a; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 system-ui, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+  header { display:flex; align-items:center; gap:12px; padding:10px 16px; background:var(--accent); color:#fff; }
+  header img { width:28px; height:28px; }
+  header h1 { font-size:17px; margin:0; font-weight:600; }
+  header .sp { flex:1; }
+  header button { background:transparent; color:#fff; border:1px solid rgba(255,255,255,.5); }
+  nav { display:flex; gap:2px; padding:0 16px; background:var(--panel); border-bottom:1px solid var(--line); overflow-x:auto; }
+  nav button { border:0; border-bottom:3px solid transparent; border-radius:0; background:none; padding:10px 14px; color:var(--muted); }
+  nav button.on { color:var(--ink); border-bottom-color:var(--accent); font-weight:600; }
+  main { padding:16px; max-width:1300px; margin:0 auto; }
+  section { display:none; } section.on { display:block; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px 16px; margin-bottom:14px; }
+  .card h2 { font-size:15px; margin:0 0 10px; }
+  .row { display:flex; flex-wrap:wrap; gap:10px; align-items:end; }
+  label { display:flex; flex-direction:column; gap:3px; font-size:12px; color:var(--muted); }
+  input, select { font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--ink); min-width:110px; }
+  button { font:inherit; padding:7px 14px; border-radius:6px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; }
+  button.ghost { background:transparent; color:var(--accent); }
+  table { border-collapse:collapse; width:100%; font-size:13px; }
+  th, td { text-align:left; padding:5px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; }
+  pre.trace { white-space:pre-wrap; font:12.5px/1.5 Consolas, "Cascadia Mono", monospace; margin:0; }
+  .ok { color:var(--ok); } .bad { color:var(--bad); } .warn { color:var(--warn); }
+  .muted { color:var(--muted); }
+  .grid2 { display:grid; grid-template-columns: 320px 1fr; gap:14px; }
+  @media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } }
+  #view { width:100%; height:560px; border-radius:8px; overflow:hidden; background:#0f1720; position:relative; }
+  #view .hint { position:absolute; left:10px; bottom:8px; color:#9fb3c8; font-size:12px; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:10px; background:var(--bg); border:1px solid var(--line); margin:2px; font-size:12px; }
+  .list button { display:block; width:100%; text-align:left; margin-bottom:6px; background:var(--bg); color:var(--ink); border:1px solid var(--line); }
+  .list button.on { border-color:var(--accent); }
+  footer { color:var(--muted); font-size:12px; text-align:center; padding:16px; }
+  .scroll { max-height:420px; overflow:auto; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "/vendor/three.module.min.js" } }
+</script>
+</head>
+<body>
+<header>
+  <img src="/icon.svg" alt="">
+  <h1>Building Structure</h1><span class="muted" id="ver" style="color:#cfe0f0"></span>
+  <span class="sp"></span>
+  <button id="quit" title="Stop the app">Exit</button>
+</header>
+<nav id="tabs">
+  <button data-t="projects" class="on">Projects</button>
+  <button data-t="model">3D model</button>
+  <button data-t="loads">Loads &amp; combinations</button>
+  <button data-t="materials">Materials</button>
+  <button data-t="detailing">Cover &amp; laps</button>
+  <button data-t="codes">Codes</button>
+</nav>
+<main>
+  <section id="projects" class="on">
+    <div class="grid2">
+      <div>
+        <div class="card">
+          <h2>New sample project</h2>
+          <p class="muted">5-storey RC building on bored piles with a basement retaining wall and a rooftop pool.</p>
+          <div class="row">
+            <label>Design code<select id="sampleCode"><option value="BS">BS 8110</option><option value="EC2">Eurocode 2</option><option value="ACI">ACI 318-19</option></select></label>
+            <button id="makeSample">Create</button>
+          </div>
+        </div>
+        <div class="card">
+          <h2>My projects</h2>
+          <div class="list" id="plist"><span class="muted">None yet.</span></div>
+          <button class="ghost" id="openFolder">Open projects folder</button>
+        </div>
+      </div>
+      <div>
+        <div class="card" id="summary"><h2>Project</h2><p class="muted">Create or open a project.</p></div>
+        <div class="card"><h2>Checks</h2><div id="issues" class="muted">–</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="model">
+    <div class="card">
+      <div class="row" style="margin-bottom:10px">
+        <label>Show up to level<select id="lvlFilter"></select></label>
+        <label>Colour<select id="colourBy"><option value="kind">by element type</option></select></label>
+        <button class="ghost" id="resetView">Reset view</button>
+        <span id="legend"></span>
+      </div>
+      <div id="view"><span class="hint">Drag to rotate · right-drag to pan · scroll to zoom</span></div>
+    </div>
+  </section>
+
+  <section id="loads">
+    <div class="card"><h2>Load cases</h2><div id="cases" class="muted">Open a project first.</div></div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:8px">
+        <h2 style="margin:0">Load combinations</h2>
+        <div class="row">
+          <label>Limit state<select id="lsFilter"><option value="">all</option></select></label>
+          <button class="ghost" id="regen">Regenerate</button>
+        </div>
+      </div>
+      <div class="scroll" id="combos"></div>
+    </div>
+  </section>
+
+  <section id="materials">
+    <div class="card">
+      <h2>Material properties</h2>
+      <div class="row">
+        <label>Code<select id="mCode"></select></label>
+        <label>Concrete strength (MPa)<input id="mFc" type="number" value="35"></label>
+        <label>Steel fy (MPa)<input id="mFy" type="number" value="500"></label>
+        <label>Units<select id="mUnits"><option>SI</option><option>Imperial</option></select></label>
+        <button id="mGo">Calculate</button>
+      </div>
+      <p class="muted" id="mNote" style="margin-bottom:0"></p>
+    </div>
+    <div id="mOut"></div>
+  </section>
+
+  <section id="detailing">
+    <div class="card">
+      <h2>Cover, spacing, anchorage and laps</h2>
+      <div class="row">
+        <label>Code<select id="dCode"></select></label>
+        <label>Element<select id="dEl"><option>beam</option><option>column</option><option>slab</option><option>wall</option><option>footing</option></select></label>
+        <label>Exposure<select id="dExp"></select></label>
+        <label>Concrete (MPa)<input id="dFc" type="number" value="35"></label>
+        <label>fy (MPa)<input id="dFy" type="number" value="500"></label>
+        <label>Bar Ø (mm)<input id="dBar" type="number" value="16"></label>
+        <button id="dGo">Calculate</button>
+      </div>
+    </div>
+    <div id="dOut"></div>
+  </section>
+
+  <section id="codes"><div class="card"><h2>Code Manager</h2><div id="catalogue"></div></div></section>
+</main>
+<footer id="disc"></footer>
+
+<script type="module">
+const $ = s => document.querySelector(s);
+const api = async (path, body) => {
+  const r = await fetch(path, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : {});
+  const j = await r.json(); if (!r.ok) throw new Error(j.error || r.statusText); return j;
+};
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let current = null, codes = null;
+
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll("section").forEach(s => s.classList.toggle("on", s.id === b.dataset.t));
+  if (b.dataset.t === "model") draw();
+});
+
+function traceCards(list, el) {
+  el.innerHTML = list.map(t => `<div class="card"><h2>${esc(t.title)} <span class="muted">(${esc(t.code)})</span></h2>
+    <pre class="trace">${esc(t.lines.join("\n"))}${t.checks.length ? "\n" + t.checks.map(c => `<span class="${c.includes("FAIL") ? "bad" : "ok"}">${esc(c)}</span>`).join("\n") : ""}</pre></div>`).join("");
+}
+function showError(el, e) { el.innerHTML = `<div class="card bad">${esc(e.message)}</div>`; }
+
+async function refreshList() {
+  const files = await api("/api/projects");
+  $("#plist").innerHTML = files.length ? files.map(f => `<button data-n="${esc(f.name)}" class="${current && current.name === f.name ? "on" : ""}">${esc(f.name.replace(".rcs.json",""))}<br><span class="muted">${new Date(f.modified*1000).toLocaleString()}</span></button>`).join("") : '<span class="muted">None yet.</span>';
+  $("#plist").querySelectorAll("button").forEach(b => b.onclick = () => openProject(b.dataset.n));
+}
+
+function showProject(p) {
+  current = p;
+  const kinds = Object.entries(p.elements).map(([k,n]) => `<span class="pill">${esc(k.replace("_"," "))}: ${n}</span>`).join("");
+  $("#summary").innerHTML = `<h2>${esc(p.info.name)}</h2>
+    <table><tr><th>File</th><td>${esc(p.name)}</td></tr>
+    <tr><th>Codes</th><td>${esc(p.codes.concrete)} · loads ${esc(p.codes.loads)}</td></tr>
+    <tr><th>Units</th><td><select id="unitSel"><option ${p.units==="SI"?"selected":""}>SI</option><option ${p.units==="Imperial"?"selected":""}>Imperial</option></select></td></tr>
+    <tr><th>Levels</th><td>${p.levels.map(l => `${esc(l.name)} (${esc(l.elevation)})`).join(", ")}</td></tr>
+    <tr><th>Elements</th><td>${kinds}</td></tr>
+    <tr><th>Loads</th><td>${p.load_cases.length} load cases, ${p.combinations.length} combinations</td></tr></table>`;
+  $("#unitSel").onchange = async e => showProject(await api("/api/units", {name:p.name, system:e.target.value}));
+  const errs = p.issues.filter(i => i.severity === "error").length;
+  $("#issues").innerHTML = p.issues.length ? `<p>${errs} errors, ${p.issues.length - errs} warnings</p><table>${p.issues.slice(0,50).map(i => `<tr><td class="${i.severity==="error"?"bad":"warn"}">${i.severity}</td><td>${esc(i.element||"")}</td><td>${esc(i.message)}</td></tr>`).join("")}</table>` : '<span class="ok">No problems found.</span>';
+  $("#cases").innerHTML = `<table><tr><th>Name</th><th>Type</th><th>Description</th></tr>${p.load_cases.map(c => `<tr><td>${esc(c.name)}</td><td>${esc(c.category)}</td><td>${esc(c.description)}</td></tr>`).join("")}</table>`;
+  const states = [...new Set(p.combinations.map(c => c.limit_state))];
+  $("#lsFilter").innerHTML = '<option value="">all</option>' + states.map(s => `<option>${esc(s)}</option>`).join("");
+  renderCombos();
+  $("#lvlFilter").innerHTML = '<option value="">all</option>' + p.geometry.levels.map(l => `<option value="${l.z}">${esc(l.name)}</option>`).join("");
+  refreshList(); built = false;
+  if ($("#model").classList.contains("on")) draw();
+}
+function renderCombos() {
+  if (!current) return;
+  const ls = $("#lsFilter").value;
+  $("#combos").innerHTML = `<table><tr><th>Name</th><th>Limit state</th><th>Combination</th><th>Clause</th></tr>${current.combinations.filter(c => !ls || c.limit_state === ls).map(c => `<tr><td>${esc(c.name)}</td><td>${esc(c.limit_state)}</td><td>${esc(c.text)}</td><td class="muted">${esc(c.clause)}</td></tr>`).join("")}</table>`;
+}
+$("#lsFilter").onchange = renderCombos;
+$("#regen").onclick = async () => current && showProject(await api("/api/regenerate", {name: current.name}));
+async function openProject(name) { try { showProject(await api("/api/project?name=" + encodeURIComponent(name))); } catch (e) { showError($("#summary"), e); } }
+$("#makeSample").onclick = async () => { $("#makeSample").disabled = true; try { showProject(await api("/api/sample", {code: $("#sampleCode").value})); } catch (e) { showError($("#summary"), e); } $("#makeSample").disabled = false; };
+$("#openFolder").onclick = () => api("/api/open-folder", {});
+$("#quit").onclick = async () => { await api("/api/quit", {}); document.body.innerHTML = '<main><div class="card"><h2>Building Structure has stopped.</h2><p>You can close this tab. Use the Desktop icon to start it again.</p></div></main>'; };
+
+// materials & detailing
+function codeOpts(sel) { sel.innerHTML = Object.keys(codes.grades).map(c => `<option>${esc(c)}</option>`).join(""); }
+function mNote() { $("#mNote").textContent = $("#mCode").value === "BS8110" ? "BS 8110 uses cube strength fcu." : "Cylinder strength (f'c / fck)."; }
+$("#mCode").onchange = mNote;
+$("#mGo").onclick = async () => { try { traceCards(await api("/api/material", {code:$("#mCode").value, fc:$("#mFc").value, fy:$("#mFy").value, units:$("#mUnits").value}), $("#mOut")); } catch (e) { showError($("#mOut"), e); } };
+function dExp() { $("#dExp").innerHTML = codes.exposures[$("#dCode").value].map(x => `<option>${esc(x)}</option>`).join(""); }
+$("#dCode").onchange = dExp;
+$("#dGo").onclick = async () => { try { traceCards(await api("/api/detailing", {code:$("#dCode").value, element:$("#dEl").value, exposure:$("#dExp").value, fc:$("#dFc").value, fy:$("#dFy").value, bar:$("#dBar").value}), $("#dOut")); } catch (e) { showError($("#dOut"), e); } };
+
+// 3D view
+const COLORS = {column:0x4f8fd6, beam:0x8fb8e3, slab:0xb8c4d0, wall:0xc9a46a, retaining_wall:0xa8794a, footing:0x7d8a99, pile_cap:0x7d8a99, pile:0x5b6776, raft:0x7d8a99, water_tank:0x3fb7c9, stair:0xd09b5b};
+let THREE, Orbit, renderer, scene, camera, controls, built = false, meshes = [];
+async function initThree() {
+  if (THREE) return true;
+  try { THREE = await import("three"); Orbit = (await import("/vendor/OrbitControls.js")).OrbitControls; }
+  catch (e) { $("#view").innerHTML = '<div style="color:#fff;padding:20px">The 3D view could not start: ' + esc(e.message) + '</div>'; return false; }
+  renderer = new THREE.WebGLRenderer({antialias:true}); renderer.setPixelRatio(devicePixelRatio);
+  $("#view").prepend(renderer.domElement);
+  scene = new THREE.Scene(); scene.background = new THREE.Color(0x0f1720);
+  camera = new THREE.PerspectiveCamera(45, 1, 0.1, 5000); camera.up.set(0,0,1);
+  controls = new Orbit(camera, renderer.domElement);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x334455, 1.1));
+  const d = new THREE.DirectionalLight(0xffffff, 1.2); d.position.set(50,-80,120); scene.add(d);
+  new ResizeObserver(resize).observe($("#view"));
+  (function loop(){ requestAnimationFrame(loop); controls.update(); renderer.render(scene, camera); })();
+  return true;
+}
+function resize() { const r = $("#view").getBoundingClientRect(); renderer.setSize(r.width, r.height); camera.aspect = r.width / r.height; camera.updateProjectionMatrix(); }
+function mat(kind, extra={}) { return new THREE.MeshStandardMaterial({color: COLORS[kind] ?? 0xaaaaaa, roughness:.8, ...extra}); }
+function prism(outline, z0, h, m) {
+  const s = new THREE.Shape(outline.map(([x,y]) => new THREE.Vector2(x,y)));
+  const g = new THREE.ExtrudeGeometry(s, {depth:h, bevelEnabled:false}); const mesh = new THREE.Mesh(g, m); mesh.position.z = z0; return mesh;
+}
+function segment(a, b, w, d, m) {
+  const len = Math.hypot(b[0]-a[0], b[1]-a[1]); const g = new THREE.BoxGeometry(len, w, d); const mesh = new THREE.Mesh(g, m);
+  mesh.position.set((a[0]+b[0])/2, (a[1]+b[1])/2, (a[2]+b[2])/2); mesh.rotation.z = Math.atan2(b[1]-a[1], b[0]-a[0]); return mesh;
+}
+function build() {
+  meshes.forEach(m => scene.remove(m)); meshes = [];
+  const g = current.geometry;
+  for (const e of g.elements) {
+    let m; const mt = mat(e.kind);
+    if (e.shape === "box") { m = new THREE.Mesh(new THREE.BoxGeometry(...e.size), mt); m.position.set(...e.center); m.rotation.z = (e.rotation||0)*Math.PI/180; }
+    else if (e.shape === "cylinder") { m = new THREE.Mesh(new THREE.CylinderGeometry(e.radius, e.radius, e.size[2], 20), mt); m.rotation.x = Math.PI/2; m.position.set(...e.center); }
+    else if (e.shape === "segment" || e.shape === "ramp") { m = segment(e.a, e.b, e.width, e.depth, mt); }
+    else if (e.shape === "prism") { m = prism(e.outline, e.top - e.thickness, e.thickness, mt); }
+    else if (e.shape === "tank") {
+      m = new THREE.Group();
+      m.add(prism(e.outline, e.bottom - e.base, e.base, mat("water_tank")));
+      const n = e.outline.length;
+      for (let i = 0; i < n; i++) { const a = e.outline[i], b = e.outline[(i+1)%n]; m.add(segment([...a, (e.bottom+e.top)/2], [...b, (e.bottom+e.top)/2], e.wall, e.top-e.bottom, mat("wall"))); }
+      m.add(prism(e.outline, e.bottom, e.water, new THREE.MeshStandardMaterial({color:0x3fb7c9, transparent:true, opacity:.45})));
+    } else continue;
+    m.userData = {kind:e.kind, z: e.center ? e.center[2] : (e.a ? e.a[2] : e.top ?? e.bottom)};
+    scene.add(m); meshes.push(m);
+  }
+  const lines = new THREE.LineBasicMaterial({color:0x50657a});
+  for (const l of g.grid) { const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(l.a[0], l.a[1], 0), new THREE.Vector3(l.b[0], l.b[1], 0)]); const ln = new THREE.Line(geo, lines); scene.add(ln); meshes.push(ln); }
+  const kinds = [...new Set(g.elements.map(e => e.kind))];
+  $("#legend").innerHTML = kinds.map(k => `<span class="pill"><span style="color:#${(COLORS[k]??0xaaaaaa).toString(16).padStart(6,"0")}">■</span> ${esc(k.replace("_"," "))}</span>`).join("");
+  resetView(); built = true; filter();
+}
+function resetView() { const g = current.geometry; const [cx, cy] = g.center; const top = Math.max(...g.levels.map(l => l.z), 10); const r = Math.max(g.extent, top) * 1.6;
+  controls.target.set(cx, cy, top/3); camera.position.set(cx + r*0.8, cy - r, top/3 + r*0.7); controls.update(); }
+function filter() { const zmax = parseFloat($("#lvlFilter").value); meshes.forEach(m => { if (m.userData.kind) m.visible = isNaN(zmax) || m.userData.z <= zmax + 0.01; }); }
+$("#lvlFilter").onchange = filter; $("#resetView").onclick = () => current && resetView();
+async function draw() { if (!current || !(await initThree())) return; resize(); if (!built) build(); }
+
+// boot
+const info = await api("/api/info"); $("#ver").textContent = "v" + info.version; $("#disc").textContent = info.disclaimer + " Projects folder: " + info.projects_dir;
+codes = await api("/api/codes");
+[$("#mCode"), $("#dCode")].forEach(codeOpts); $("#mCode").value = $("#dCode").value = "BS8110"; mNote(); dExp();
+$("#catalogue").innerHTML = Object.entries(codes.catalogue).map(([area, items]) => `<h3 style="margin:12px 0 4px;font-size:14px;text-transform:capitalize">${esc(area)}</h3><table>${items.map(i => `<tr><td style="width:110px" class="${i.status==="available"?"ok":i.status==="profile"?"":"muted"}">${esc(i.status)}</td><td>${esc(i.id)}</td><td class="muted">${esc(i.title)}</td></tr>`).join("")}</table>`).join("");
+await refreshList();
+</script>
+</body>
+</html>

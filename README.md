@@ -14,11 +14,21 @@ Manager, grid modeller, materials, soil input, loads and load combinations.
 
 ```bash
 pip install -e ".[test]"
-python -m pytest                                   # 110 verification & unit tests
+python -m pytest                                   # 113 verification & unit tests
 rcstruct material EN1992-1-1 --fc 30 --fy 500      # traced material properties
 rcstruct sample building.rcs.json --code BS        # sample 5-storey building on bored piles
 rcstruct info building.rcs.json
 ```
+
+### Windows: Desktop icon
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install_windows.ps1
+```
+
+This installs Python 3.12 with winget if needed, installs the app for your user, and creates a **Building Structure**
+icon on the Desktop. The icon opens the app in your browser. It works offline, and projects are saved in
+`Documents\Building Structure Projects`. On any OS you can also run `python -m rcstruct gui`.
 
 Documentation:
 [architecture](docs/architecture.md) ·

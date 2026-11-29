@@ -91,6 +91,12 @@ def _cmd_export(args) -> int:
     return 0
 
 
+def _cmd_gui(args) -> int:
+    from .gui import run
+    run(open_browser=not args.no_browser, port=args.port)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="rcstruct", description="RC structural design – Phase 1 core",
                                  epilog=DISCLAIMER)
@@ -134,6 +140,11 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("export-json", help="print the project JSON")
     s.add_argument("project")
     s.set_defaults(fn=_cmd_export)
+
+    s = sub.add_parser("gui", help="open the Building Structure app in your browser")
+    s.add_argument("--no-browser", action="store_true")
+    s.add_argument("--port", type=int)
+    s.set_defaults(fn=_cmd_gui)
 
     args = ap.parse_args(argv)
     return args.fn(args)
