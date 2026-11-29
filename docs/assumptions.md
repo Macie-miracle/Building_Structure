@@ -1,0 +1,81 @@
+# Assumptions and open questions (Phase 1)
+
+The brief asks to confirm the architecture and list assumptions before coding. To avoid blocking, Phase 1 was built
+on the assumptions below. Each one can be changed. Please answer the open questions before Phase 2 starts.
+
+## Assumptions made
+
+### Product and technology
+1. **Phase 1 is a headless Python core + CLI.** The 3D modeller UI, FEM solver and drawings come in later phases.
+   The modeller is delivered as commands (`rcstruct.modeller.Modeller`). The UI will call these commands, and they are already usable from Python scripts.
+2. **Stack for later phases:** Rust FEM solver with Python bindings, Electron + React + Three.js desktop app with
+   an optional web build. See `architecture.md`.
+3. **The project file is JSON.** Analysis results will go in a SQLite side file (Phase 2).
+
+### Codes
+4. **ACI 318-19 (SI, 318M-19)** and **EN 1992-1-1:2004+A1:2014 with CEN recommended values** are implemented first,
+   paired with **ASCE 7-22** and **EN 1990 Annex A1** for combinations. ACI 318-25 is listed as *planned*. It will be
+   added as its own module after its changes are reviewed clause by clause.
+5. **National Annexes** are profiles over the recommended-value module. Two built-in examples are included, UK NA for EC2
+   (αcc = 0.85) and UK NA for EN 1990 (ξ = 0.925, 6.10a/b). The UK uses BS 8500 for cover, and that is *not* modelled yet.
+6. **ACI cover** uses the three exposure *conditions* of Table 20.5.1.3.1 (cast against earth / exposed to weather /
+   not exposed). Durability categories (F, S, W, C) are stored for concrete-mix requirements but do not change cover.
+7. **EC2 cover against ground** (§4.4.1.3(4)): k1 = 40 mm / k2 = 75 mm are applied as minimum *nominal* cover. This is
+   common practice. It can be changed per profile.
+8. **EC2 structural class** starts at S4 and applies the Table 4.3N adjustments for 100-year life, strength class, slab
+   geometry and special QC. The "special QC" adjustment is opt-in.
+9. **EC2 anchorage/laps** default to α1…α5 = 1.0, which is conservative. The user can pass the product.
+10. **ACI development length** uses the general equation §25.4.2.4 with cb = min(cover + db/2, s/2), and Ktr = 0 unless
+    given.
+
+### Loads and combinations
+11. **Earth pressure H:** ASCE 7 uses 1.6H when adverse, and 0.9H when resisting in the stability combinations (5)/(7). In EN 1990 it
+    is a permanent action (γG).
+12. **Fluid F (pool water, groundwater at a defined level):** ASCE 7 applies the D factor. EN 1990 treats it as
+    permanent by default (`fluid_as_permanent`, which can be switched off).
+13. **Wind and seismic cases are reversed (±) by default.** With two or more seismic cases the 100 % + 30 % orthogonal
+    rule is applied. Both can be switched off with `CombinationOptions`.
+14. **EN 1990 accompanying actions may be absent**, since variable actions are omitted where favourable. This gives a complete
+    envelope at the cost of more combinations.
+15. **ASCE 7 live-load factor in combinations 3, 4 and 6** is 1.0 by default. 0.5 is a parameter (`live_factor_reduced`).
+16. **Self-straining loads T** are included at 1.0 in ASCE gravity combinations. EN 1990 uses ψ from Table A1.1.
+17. **Pattern live load:** pattern cases in the same `pattern_group` are alternatives. `pattern_live_layouts(n)` gives
+    the span arrangements (all, alternate, adjacent pairs). The FEM phase will generate the pattern cases automatically.
+18. **EN 1991-1-1 imposed-load reduction:** for columns the smaller of αA and αn is used. They are not multiplied.
+19. **Wind and seismic storey forces in the sample project are placeholders.** The code-based generators (ASCE 7 Ch. 26–30 /
+    12, EN 1991-1-4 / EN 1998) are planned with the analysis phase.
+
+### Model
+20. Z is up. Level elevations are top of structural slab. Beam `level` is top of beam.
+21. Self-weight uses 25 kN/m³ for reinforced concrete (EN 1991-1-1 Table A.1). It can be changed per material.
+22. Soil profiles between boreholes are interpolated by inverse-distance weighting of layer interfaces when boreholes log
+    the same layer sequence. Otherwise the nearest borehole is used and the location should be reviewed.
+
+## Answers received (2026-11-29)
+
+1. **Codes:** BS codes are the priority. **BS 8110-1:1997 (Amd 3)** with **BS 8110 Table 2.1 / BS 6399-1** load
+   combinations is now implemented (`BS8110`, `BS8110-loads`). Next up are BS 8004 (foundations, Phase 4), BS 8007
+   (liquid-retaining, Phase 5) and BS 8666 (shape codes / BBS, Phase 6).
+   **Language:** English only. The bilingual option has been removed from the plan and the data model.
+2. **Desktop:** web-based desktop app, Electron + React + Three.js (confirmed).
+3. **DWG:** export to DWG with no paid licence. The ODA/Teigha SDK is ruled out. The approach (free ODA File Converter
+   vs GPL LibreDWG vs DXF only) is waiting on Miracle's choice.
+4. **Repository:** the software moves to its own repository. That repository has to be created first.
+
+### BS 8110 assumptions to verify
+* Strengths are **cube** strengths (fcu). With the BS module, `ConcreteMaterial.fc` is fcu, and grade names are "C35 (fcu)".
+* γm for reinforcement is 1.05, per Amendment 3:2005. Profiles can restore the original 1.15.
+* Cover follows Table 3.3 (exposure × grade) with ≥ bar size, 75 mm against earth and 40 mm against blinding. BS 8500 cover
+  (which Amd 3 points to) and Table 3.4 fire cover are not modelled yet.
+* Flexural tensile strength 0.36·√fcu is used for `fct`. **This value should be checked against BS 8110-2.**
+* BS 6399-1 reductions use the Table 2 floor count for columns, walls and foundations. The beam area reduction (§5.2) is not
+  applied, which is conservative.
+* BS 8110 has no seismic combinations, so seismic load cases are rejected with a message. Accidental combinations
+  (BS 8110-2 §2.6) are not generated yet.
+* The sample project now defaults to BS 8110 and has no seismic cases.
+
+## Remaining open questions
+
+1. **Licensing/activation:** do you have a preferred licensing provider, or should we build our own?
+2. **Verification sources:** which worked-example sets are you licensed to use for the ±1 % benchmarks? For BS 8110:
+   the IStructE manual, Reynolds handbook, or Mosley & Bungey?
