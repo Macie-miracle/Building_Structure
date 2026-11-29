@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rcstruct"
+version = "0.1.0"
+description = "RC structural analysis, design and detailing - Phase 1 core (data model, units, code manager, modeller, materials, loads)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[project.scripts]
+rcstruct = "rcstruct.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["rcstruct*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
