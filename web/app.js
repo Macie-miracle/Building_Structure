@@ -1,0 +1,451 @@
+// Building Structure – web app. The calculation engine is the rcstruct Python
+// package, run in the browser with Pyodide. Projects are saved to a GitHub
+// repository (via the GitHub REST API) or to this browser.
+
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const CFG = window.RCS_CONFIG || {};
+const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+
+// ---------------------------------------------------------------- engine
+let pyCall = null;
+async function loadEngine() {
+  await new Promise((ok, fail) => { const s = document.createElement("script"); s.src = CFG.pyodide + "pyodide.js"; s.onload = ok; s.onerror = () => fail(new Error("could not load Pyodide from " + CFG.pyodide)); document.head.append(s); });
+  const py = await window.loadPyodide({ indexURL: CFG.pyodide });
+  const man = await (await fetch("py/manifest.json", { cache: "no-store" })).json();
+  await Promise.all(man.files.map(async f => {
+    const txt = await (await fetch("py/" + f + "?v=" + man.version)).text();
+    const path = "/home/pyodide/" + f;
+    py.FS.mkdirTree(path.slice(0, path.lastIndexOf("/")));
+    py.FS.writeFile(path, txt);
+  }));
+  py.runPython("import sys; sys.path.insert(0, '/home/pyodide')");
+  pyCall = py.runPython("from rcstruct.webapi import call\ncall");
+}
+function api(name, args = {}) {
+  if (!pyCall) throw new Error("The calculation engine is still loading.");
+  const r = JSON.parse(pyCall(name, JSON.stringify(args)));
+  if (r.error) throw new Error(r.error);
+  return r.result;
+}
+
+// ---------------------------------------------------------------- storage
+const SETTINGS_KEY = "rcs.settings";
+const defaults = { mode: "browser", gh: { owner: "", repo: "", branch: "main", dir: "projects", token: "" }, ...{} };
+function loadSettings() {
+  let s = {};
+  try { s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}"); } catch { }
+  const d = CFG.defaultRepo || {};
+  const gh = { owner: d.owner || "", repo: d.repo || "", branch: d.branch || "main", dir: d.dir || "projects", token: "", ...(s.gh || {}) };
+  return { mode: s.mode || (gh.token ? "github" : "browser"), gh };
+}
+let settings = loadSettings();
+function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { } }
+
+const b64enc = str => { const bytes = new TextEncoder().encode(str); let bin = ""; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(bin); };
+const b64dec = b64 => new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s/g, "")), c => c.charCodeAt(0)));
+
+const github = {
+  shas: {},
+  url(path) { const g = settings.gh; return `https://api.github.com/repos/${encodeURIComponent(g.owner)}/${encodeURIComponent(g.repo)}/contents/${path.split("/").map(encodeURIComponent).join("/")}`; },
+  headers(extra = {}) { return { Accept: "application/vnd.github+json", Authorization: `Bearer ${settings.gh.token}`, "X-GitHub-Api-Version": "2022-11-28", ...extra }; },
+  path(name) { return (settings.gh.dir ? settings.gh.dir.replace(/\/+$/, "") + "/" : "") + name; },
+  async check(r) { if (!r.ok) { let m = r.statusText; try { m = (await r.json()).message || m; } catch { } throw new Error(`GitHub ${r.status}: ${m}`); } return r; },
+  async list() {
+    const r = await fetch(this.url(settings.gh.dir || "") + `?ref=${encodeURIComponent(settings.gh.branch)}`, { headers: this.headers(), cache: "no-store" });
+    if (r.status === 404) return [];
+    await this.check(r);
+    const items = (await r.json()).filter(f => f.type === "file" && f.name.endsWith(".rcs.json"));
+    items.forEach(f => this.shas[f.name] = f.sha);
+    return items.map(f => ({ name: f.name, detail: `${(f.size / 1024).toFixed(0)} kB` }));
+  },
+  async load(name) {
+    const r = await this.check(await fetch(this.url(this.path(name)) + `?ref=${encodeURIComponent(settings.gh.branch)}`, { headers: this.headers(), cache: "no-store" }));
+    const meta = await r.json();
+    this.shas[name] = meta.sha;
+    if (meta.content) return JSON.parse(b64dec(meta.content));
+    const raw = await this.check(await fetch(this.url(this.path(name)) + `?ref=${encodeURIComponent(settings.gh.branch)}`, { headers: this.headers({ Accept: "application/vnd.github.raw+json" }), cache: "no-store" }));
+    return JSON.parse(await raw.text());
+  },
+  async save(name, data, retry = true) {
+    const body = { message: `Save project ${name}`, content: b64enc(JSON.stringify(data, null, 1)), branch: settings.gh.branch };
+    if (this.shas[name]) body.sha = this.shas[name];
+    const r = await fetch(this.url(this.path(name)), { method: "PUT", headers: this.headers({ "Content-Type": "application/json" }), body: JSON.stringify(body) });
+    if ((r.status === 409 || r.status === 422) && retry) {
+      const m = await fetch(this.url(this.path(name)) + `?ref=${encodeURIComponent(settings.gh.branch)}`, { headers: this.headers(), cache: "no-store" });
+      if (m.ok) { this.shas[name] = (await m.json()).sha; return this.save(name, data, false); }
+      delete this.shas[name]; return this.save(name, data, false);
+    }
+    await this.check(r);
+    this.shas[name] = (await r.json()).content.sha;
+  },
+  async test() {
+    const g = settings.gh;
+    const r = await fetch(`https://api.github.com/repos/${encodeURIComponent(g.owner)}/${encodeURIComponent(g.repo)}`, { headers: this.headers() });
+    await this.check(r);
+    const j = await r.json();
+    if (!j.permissions || !j.permissions.push) throw new Error("the token can read but not write this repository");
+    return j.full_name;
+  },
+};
+const browserStore = {
+  prefix: "rcs.project:",
+  async list() { const out = []; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith(this.prefix)) out.push({ name: k.slice(this.prefix.length), detail: "this browser" }); } return out.sort((a, b) => a.name.localeCompare(b.name)); },
+  async load(name) { return JSON.parse(localStorage.getItem(this.prefix + name)); },
+  async save(name, data) { try { localStorage.setItem(this.prefix + name, JSON.stringify(data)); } catch (e) { throw new Error("browser storage is full; connect GitHub or download the file (" + e.message + ")"); } },
+};
+const store = () => settings.mode === "github" && settings.gh.token ? github : browserStore;
+const storeLabel = () => store() === github ? `GitHub · ${settings.gh.owner}/${settings.gh.repo}/${settings.gh.dir} (${settings.gh.branch})` : "This browser";
+const fileName = s => (String(s).replace(/[^A-Za-z0-9 _.-]/g, "").trim().replace(/^\.+/, "") || "project").replace(/(\.rcs\.json)?$/, ".rcs.json");
+
+// ---------------------------------------------------------------- app state
+let current = null; // {name, data, summary, dirty}
+function setStatus(msg, cls = "") { const b = $("#loading"); b.textContent = msg; b.className = "banner " + cls; b.style.display = msg ? "block" : "none"; }
+function updateHeader() {
+  $("#current").textContent = current ? `${current.name.replace(".rcs.json", "")}${current.dirty ? " • unsaved" : ""}` : "";
+  $("#saveBtn").disabled = !current; $("#exportBtn").disabled = !current;
+}
+function goto(tab) {
+  $$("#tabs button").forEach(x => x.classList.toggle("on", x.dataset.t === tab));
+  $$("main > section").forEach(s => s.classList.toggle("on", s.id === tab));
+  if (tab === "model") draw();
+  if (tab === "newproject") npUpdate();
+}
+$$("#tabs button").forEach(b => b.onclick = () => goto(b.dataset.t));
+$$("[data-goto]").forEach(b => b.onclick = () => goto(b.dataset.goto));
+
+async function saveCurrent() {
+  if (!current) return;
+  $("#saveBtn").disabled = true; setStatus("Saving to " + storeLabel() + "…");
+  try { await store().save(current.name, current.data); current.dirty = false; setStatus(""); refreshList(); }
+  catch (e) { setStatus("Save failed: " + e.message, "err"); }
+  updateHeader();
+}
+$("#saveBtn").onclick = saveCurrent;
+
+function openProject(name, data, dirty = false) {
+  current = { name, data, dirty, summary: api("summary", { project: data }) };
+  built = false; showProject(); updateHeader(); goto("workspace");
+}
+function replaceData(data) { current.data = data; current.summary = api("summary", { project: data }); current.dirty = true; built = false; showProject(); updateHeader(); }
+
+async function refreshList() {
+  $("#storeTitle").textContent = "Projects – " + (store() === github ? "GitHub" : "this browser");
+  $("#storeNote").innerHTML = store() === github ? esc(storeLabel()) : 'Saved only in this browser. <a href="#" id="connectGh">Connect GitHub</a> to save projects to the repository.';
+  const cg = $("#connectGh"); if (cg) cg.onclick = e => { e.preventDefault(); openSettings(); };
+  try {
+    const files = await store().list();
+    $("#plist").innerHTML = files.length ? files.map(f => `<button data-n="${esc(f.name)}" class="${current && current.name === f.name ? "on" : ""}"><span>${esc(f.name.replace(".rcs.json", ""))}</span><span class="muted small">${esc(f.detail)}</span></button>`).join("") : '<span class="muted">No projects yet.</span>';
+    $$("#plist button").forEach(b => b.onclick = async () => {
+      setStatus("Opening " + b.dataset.n + "…");
+      try { openProject(b.dataset.n, await store().load(b.dataset.n)); setStatus(""); } catch (e) { setStatus("Could not open: " + e.message, "err"); }
+    });
+  } catch (e) { $("#plist").innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
+}
+$("#refreshList").onclick = refreshList;
+
+$("#makeSample").onclick = () => {
+  try { const code = $("#sampleCode").value; openProject(fileName(`Sample 5-storey ${code}`), api("sample", { code }), true); }
+  catch (e) { setStatus(e.message, "err"); }
+};
+$("#importFile").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { openProject(fileName(f.name.replace(/\.json$/, "")), JSON.parse(await f.text()), true); } catch (err) { setStatus("Import failed: " + err.message, "err"); }
+  e.target.value = "";
+};
+$("#exportBtn").onclick = () => {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(current.data, null, 1)], { type: "application/json" }));
+  a.download = current.name; a.click(); URL.revokeObjectURL(a.href);
+};
+
+// ---------------------------------------------------------------- settings dialog
+function openSettings() {
+  const g = settings.gh;
+  $("#ghOwner").value = g.owner; $("#ghRepo").value = g.repo; $("#ghBranch").value = g.branch; $("#ghDir").value = g.dir; $("#ghToken").value = g.token;
+  $$("#settings input[name=mode]").forEach(r => r.checked = r.value === settings.mode);
+  $("#ghTest").textContent = "";
+  $("#settings").showModal();
+}
+$("#settingsBtn").onclick = openSettings;
+$("#settingsSave").onclick = async e => {
+  e.preventDefault();
+  const mode = ($$("#settings input[name=mode]").find(r => r.checked) || {}).value || "browser";
+  const next = { mode, gh: { owner: $("#ghOwner").value.trim(), repo: $("#ghRepo").value.trim(), branch: $("#ghBranch").value.trim() || "main", dir: $("#ghDir").value.trim().replace(/^\/+|\/+$/g, ""), token: $("#ghToken").value.trim() } };
+  const prev = settings; settings = next;
+  if (mode === "github") {
+    $("#ghTest").textContent = "Checking access…"; $("#ghTest").className = "small muted";
+    try { const full = await github.test(); $("#ghTest").textContent = "Connected to " + full; }
+    catch (err) { $("#ghTest").textContent = err.message; $("#ghTest").className = "small bad"; settings = prev; return; }
+  }
+  github.shas = {}; saveSettings(); $("#settings").close(); refreshList();
+};
+
+// ---------------------------------------------------------------- New Project tab
+const npForm = $("#npForm");
+let floorOv = {}; // key -> {name, height}
+let customX = [], customY = [];
+let lastPreview = null, lastKeys = "", lastCustom = { x: "", y: "" };
+const fmtLen = (v, u) => u === "mm" ? Math.round(v).toLocaleString("en") : (+v).toFixed(2);
+const fmtElev = (v, u) => (Math.abs(v) < 1e-9 ? "" : v > 0 ? "+" : "−") + fmtLen(Math.abs(v), u) + " " + u;
+function npProps() {
+  const f = Object.fromEntries(new FormData(npForm).entries());
+  const floors = Object.entries(floorOv).map(([key, o]) => ({ key, name: o.name || "", height: o.height ?? "" }));
+  return { ...f, floors, x_custom: customX, y_custom: customY };
+}
+function npUpdate() {
+  if (!pyCall) { $("#npStatus").textContent = "Waiting for the calculation engine…"; return; }
+  let pv; try { pv = api("new_project_preview", { props: npProps() }); } catch (e) { $("#npStatus").textContent = e.message; return; }
+  lastPreview = pv;
+  const u = pv.unit;
+  $$("#npForm .u").forEach(el => el.textContent = u);
+  // field errors
+  $$("#npForm .err").forEach(el => el.textContent = pv.errors[el.dataset.for] || "");
+  $$("#npForm [name]").forEach(el => el.classList.toggle("bad", !!pv.errors[el.name]));
+  renderSchedule(pv); renderCustom(pv, "x"); renderCustom(pv, "y");
+  const n = Object.keys(pv.errors).length;
+  $("#npStatus").innerHTML = n ? `<span class="bad">${n} ${n === 1 ? "entry needs" : "entries need"} attention</span>` : '<span class="ok">Ready to create</span>';
+  drawPlan(pv); drawElevation(pv);
+}
+const npUpdateSoon = debounce(npUpdate, 120);
+npForm.addEventListener("input", e => {
+  if (e.target.dataset.floor) {
+    const k = e.target.dataset.floor, fld = e.target.dataset.field;
+    floorOv[k] = { ...(floorOv[k] || {}), [fld]: e.target.value };
+  } else if (e.target.dataset.span) {
+    const [ax, i] = e.target.dataset.span.split(":"); (ax === "x" ? customX : customY)[+i] = e.target.value;
+  }
+  npUpdateSoon();
+});
+function renderSchedule(pv) {
+  const u = pv.unit, rows = pv.floors.slice().reverse();
+  const keys = rows.map(r => r.key).join(",");
+  if (keys !== lastKeys) {
+    lastKeys = keys;
+    $("#schedBody").innerHTML = rows.map(r => r.key === "ROOF"
+      ? `<tr class="roof"><td>Roof</td><td>–</td><td class="elev" data-elev="ROOF"></td></tr>`
+      : `<tr><td><input data-floor="${r.key}" data-field="name" value="${esc((floorOv[r.key] || {}).name || "")}" placeholder="${esc(r.default_name)}"></td>
+         <td><span class="unit-in"><input data-floor="${r.key}" data-field="height" value="${esc((floorOv[r.key] || {}).height ?? "")}" placeholder="${esc(r.height ?? "")}"><i class="u">${u}</i></span><div class="err" data-for="floors.${r.key}"></div></td>
+         <td class="elev" data-elev="${r.key}"></td></tr>`).join("") || '<tr><td colspan="3" class="muted">Enter the floor configuration.</td></tr>';
+  }
+  rows.forEach(r => {
+    const cell = $(`#schedBody [data-elev="${r.key}"]`); if (cell) cell.textContent = r.elevation === undefined ? "–" : fmtElev(r.elevation, u);
+    const h = $(`#schedBody input[data-floor="${r.key}"][data-field="height"]`);
+    if (h && !(floorOv[r.key] || {}).height) h.placeholder = r.height ?? "";
+    const er = $(`#schedBody .err[data-for="floors.${r.key}"]`); if (er) er.textContent = pv.errors["floors." + r.key] || "";
+    if (h) h.classList.toggle("bad", !!pv.errors["floors." + r.key]);
+  });
+  $$("#schedBody .u").forEach(el => el.textContent = u);
+}
+function renderCustom(pv, ax) {
+  const box = $(ax === "x" ? "#xCustom" : "#yCustom");
+  if (npForm.elements[ax + "_mode"].value !== "custom") { box.innerHTML = ""; lastCustom[ax] = ""; return; }
+  const spans = pv.grid[ax + "_spans"], arr = ax === "x" ? customX : customY;
+  const sig = spans.map(s => s.from + s.to).join(",") + pv.unit;
+  if (sig !== lastCustom[ax]) {
+    lastCustom[ax] = sig;
+    box.innerHTML = spans.map((s, i) => `<label>${esc(s.from)}–${esc(s.to)}<span class="unit-in"><input data-span="${ax}:${i}" value="${esc(arr[i] ?? "")}" placeholder="${esc(npForm.elements[ax + "_span"].value)}"><i class="u">${pv.unit}</i></span><span class="err" data-for="${ax}_custom.${i}"></span></label>`).join("");
+  }
+  spans.forEach((s, i) => {
+    const er = box.querySelector(`[data-for="${ax}_custom.${i}"]`); if (er) er.textContent = pv.errors[`${ax}_custom.${i}`] || "";
+    const inp = box.querySelector(`[data-span="${ax}:${i}"]`); if (inp) { inp.classList.toggle("bad", !!pv.errors[`${ax}_custom.${i}`]); inp.placeholder = npForm.elements[ax + "_span"].value; }
+  });
+}
+function svgEl(w, h, body) { return `<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" role="img">${body}</svg>`; }
+function dimLine(x1, y1, x2, y2, text, vertical = false) {
+  const t = 4, mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+  const ticks = vertical ? `<line x1="${x1 - t}" y1="${y1}" x2="${x1 + t}" y2="${y1}"/><line x1="${x2 - t}" y1="${y2}" x2="${x2 + t}" y2="${y2}"/>`
+    : `<line x1="${x1}" y1="${y1 - t}" x2="${x1}" y2="${y1 + t}"/><line x1="${x2}" y1="${y2 - t}" x2="${x2}" y2="${y2 + t}"/>`;
+  const label = vertical ? `<text x="${mx - 6}" y="${my}" text-anchor="middle" transform="rotate(-90 ${mx - 6} ${my})">${esc(text)}</text>` : `<text x="${mx}" y="${my - 5}" text-anchor="middle">${esc(text)}</text>`;
+  return `<g stroke="var(--dim)" stroke-width="1"><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>${ticks}</g>${label}`;
+}
+function drawPlan(pv) {
+  const g = pv.grid, u = pv.unit;
+  if (!g.x_lines.length || !g.y_lines.length || !(g.x_total > 0) || !(g.y_total > 0)) { $("#planPrev").innerHTML = '<p class="muted">Enter at least one span in each direction.</p>'; return; }
+  const W = 640, padL = 90, padR = 40, padT = 90, padB = 40;
+  const sc = Math.min((W - padL - padR) / g.x_total, 420 / g.y_total);
+  const H = padT + padB + g.y_total * sc;
+  const ox = g.origin[0], oy = g.origin[1];
+  const X = x => padL + (x - ox) * sc, Y = y => padT + (g.y_total - (y - oy)) * sc;
+  const ext = 18, r = 11;
+  let s = "";
+  for (const l of g.x_lines) { const x = X(l.position); s += `<line x1="${x}" y1="${Y(oy + g.y_total) - ext}" x2="${x}" y2="${Y(oy) + ext}" stroke="var(--grid)" stroke-dasharray="6 3 1 3"/><circle cx="${x}" cy="${Y(oy) + ext + r}" r="${r}" fill="var(--panel)" stroke="var(--grid)"/><text x="${x}" y="${Y(oy) + ext + r + 4}" text-anchor="middle">${esc(l.label)}</text>`; }
+  for (const l of g.y_lines) { const y = Y(l.position); s += `<line x1="${X(ox) - ext}" y1="${y}" x2="${X(ox + g.x_total) + ext}" y2="${y}" stroke="var(--grid)" stroke-dasharray="6 3 1 3"/><circle cx="${X(ox + g.x_total) + ext + r}" cy="${y}" r="${r}" fill="var(--panel)" stroke="var(--grid)"/><text x="${X(ox + g.x_total) + ext + r}" y="${y + 4}" text-anchor="middle">${esc(l.label)}</text>`; }
+  // span dimensions (top) and overall (above)
+  const yd1 = padT - 40, yd2 = padT - 70;
+  g.x_spans.forEach((sp, i) => { s += dimLine(X(g.x_lines[i].position), yd1, X(g.x_lines[i + 1].position), yd1, fmtLen(sp.length, u)); });
+  s += dimLine(X(ox), yd2, X(ox + g.x_total), yd2, `${fmtLen(g.x_total, u)} ${u}`);
+  const xd1 = padL - 40, xd2 = padL - 70;
+  g.y_spans.forEach((sp, i) => { s += dimLine(xd1, Y(g.y_lines[i].position), xd1, Y(g.y_lines[i + 1].position), fmtLen(sp.length, u), true); });
+  s += dimLine(xd2, Y(oy), xd2, Y(oy + g.y_total), `${fmtLen(g.y_total, u)} ${u}`, true);
+  s += `<text x="${X(ox) + 4}" y="${Y(oy) - 6}" fill="var(--dim)" style="font-size:11px">origin (${fmtLen(ox, u)}, ${fmtLen(oy, u)})</text>`;
+  $("#planPrev").innerHTML = svgEl(W + 10, H + 20, s) + `<p class="small muted">Overall ${fmtLen(g.x_total, u)} ${u} × ${fmtLen(g.y_total, u)} ${u} · ${g.x_lines.length} grid lines along X, ${g.y_lines.length} along Y</p>`;
+}
+function drawElevation(pv) {
+  const fl = pv.floors, u = pv.unit;
+  if (!fl.length || fl.some(f => f.elevation === undefined)) { $("#elevPrev").innerHTML = '<p class="muted">Enter the floor configuration.</p>'; return; }
+  const zmin = fl[0].elevation, zmax = fl[fl.length - 1].elevation, span = Math.max(zmax - zmin, 1e-6);
+  const W = 640, padT = 20, padB = 30, bx0 = 170, bx1 = 470;
+  const sc = Math.min(28 * 1.0 * (fl.length) / span, 380 / span) || 1;
+  const H = padT + padB + span * sc, Y = z => padT + (zmax - z) * sc;
+  const g0 = fl.find(f => f.key === "GF").elevation;
+  let s = `<rect x="${bx0}" y="${Y(zmax)}" width="${bx1 - bx0}" height="${(zmax - zmin) * sc}" fill="var(--bg)" stroke="var(--line)"/>`;
+  s += `<line x1="${bx0 - 4}" y1="${Y(g0)}" x2="${bx1 + 4}" y2="${Y(g0)}" stroke="#8a6d3b" stroke-width="2"/>`;
+  fl.forEach(f => {
+    const y = Y(f.elevation), roof = f.key === "ROOF";
+    s += `<line x1="${bx0}" y1="${y}" x2="${bx1}" y2="${y}" stroke="${roof ? "var(--accent)" : "var(--grid)"}" stroke-width="${roof ? 3 : 1.5}"/>`;
+    s += `<text x="${bx0 - 10}" y="${y + 4}" text-anchor="end"${roof ? ' style="font-weight:600"' : ""}>${esc(f.name)}</text>`;
+    s += `<path d="M${bx1 + 8},${y} l6,-6 h-12 z" fill="var(--grid)"/><text x="${bx1 + 22}" y="${y + 4}">${esc(fmtElev(f.elevation, u) || "0.00 " + u)}</text>`;
+  });
+  $("#elevPrev").innerHTML = svgEl(W, H + 10, s);
+}
+npForm.addEventListener("submit", async e => {
+  e.preventDefault();
+  let res; try { res = api("new_project_create", { props: npProps() }); } catch (err) { $("#npStatus").textContent = err.message; return; }
+  if (!res.project) { npUpdate(); const first = $("#npForm .err:not(:empty)"); if (first) first.scrollIntoView({ block: "center" }); return; }
+  const name = fileName(res.project.info.name);
+  try {
+    if ((await store().list()).some(f => f.name === name)) {
+      const el = $('#npForm .err[data-for="name"]');
+      el.textContent = `A project saved as ${name} already exists in ${storeLabel()}. Choose another name.`;
+      el.scrollIntoView({ block: "center" }); return;
+    }
+  } catch (err) { $("#npStatus").textContent = "Could not check existing projects: " + err.message; return; }
+  openProject(name, res.project, true);
+  await saveCurrent();
+});
+$("#npCancel").onclick = () => { npForm.reset(); floorOv = {}; customX = []; customY = []; lastKeys = ""; lastCustom = { x: "", y: "" }; npUpdate(); goto(current ? "workspace" : "projects"); };
+
+// ---------------------------------------------------------------- workspace
+function traceCards(list, el) {
+  el.innerHTML = list.map(t => `<div class="card"><h2>${esc(t.title)} <span class="muted">(${esc(t.code)})</span></h2>
+    <pre class="trace">${esc(t.lines.join("\n"))}${t.checks.length ? "\n" + t.checks.map(c => `<span class="${c.includes("FAIL") ? "bad" : "ok"}">${esc(c)}</span>`).join("\n") : ""}</pre></div>`).join("");
+}
+const showError = (el, e) => el.innerHTML = `<div class="card bad">${esc(e.message)}</div>`;
+function showProject() {
+  const p = current.summary;
+  const kinds = Object.entries(p.elements).map(([k, n]) => `<span class="pill">${esc(k.replace("_", " "))}: ${n}</span>`).join("") || '<span class="muted">none yet</span>';
+  const info = p.info;
+  $("#summary").innerHTML = `<h2>${esc(info.name)}</h2>
+    <table>
+    ${info.number ? `<tr><th>Number</th><td>${esc(info.number)}</td></tr>` : ""}
+    ${info.location ? `<tr><th>Location</th><td>${esc(info.location)}</td></tr>` : ""}
+    ${info.building_type ? `<tr><th>Building type</th><td>${esc(info.building_type)}</td></tr>` : ""}
+    ${info.description ? `<tr><th>Description</th><td>${esc(info.description)}</td></tr>` : ""}
+    <tr><th>File</th><td>${esc(current.name)} <span class="muted small">(${esc(storeLabel())})</span></td></tr>
+    <tr><th>Codes</th><td>${esc(p.codes.concrete)} · loads ${esc(p.codes.loads)}</td></tr>
+    <tr><th>Display units</th><td><select id="unitSel"><option ${p.units === "SI" ? "selected" : ""}>SI</option><option ${p.units === "Imperial" ? "selected" : ""}>Imperial</option></select></td></tr>
+    <tr><th>Levels</th><td>${p.levels.slice().reverse().map(l => `${esc(l.name)} <span class="muted">${esc(l.elevation)}</span>`).join("<br>")}</td></tr>
+    <tr><th>Grid</th><td>${p.grid.map(g => `X: ${g.x.map(esc).join(", ")}<br>Y: ${g.y.map(esc).join(", ")}`).join("")}</td></tr>
+    <tr><th>Elements</th><td>${kinds}</td></tr>
+    <tr><th>Loads</th><td>${p.load_cases.length} load cases, ${p.combinations.length} combinations</td></tr></table>`;
+  $("#unitSel").onchange = e => replaceData(api("set_units", { project: current.data, system: e.target.value }));
+  const errs = p.issues.filter(i => i.severity === "error").length;
+  $("#issues").innerHTML = p.issues.length ? `<p>${errs} errors, ${p.issues.length - errs} warnings</p><div class="scroll"><table>${p.issues.slice(0, 80).map(i => `<tr><td class="${i.severity === "error" ? "bad" : "warn"}">${i.severity}</td><td>${esc(i.element || "")}</td><td>${esc(i.message)}</td></tr>`).join("")}</table></div>` : '<span class="ok">No problems found.</span>';
+  $("#cases").innerHTML = p.load_cases.length ? `<table><tr><th>Name</th><th>Type</th><th>Description</th></tr>${p.load_cases.map(c => `<tr><td>${esc(c.name)}</td><td>${esc(c.category)}</td><td>${esc(c.description)}</td></tr>`).join("")}</table>` : '<span class="muted">No load cases yet.</span>';
+  const states = [...new Set(p.combinations.map(c => c.limit_state))];
+  $("#lsFilter").innerHTML = '<option value="">all</option>' + states.map(s => `<option>${esc(s)}</option>`).join("");
+  renderCombos();
+  $("#lvlFilter").innerHTML = '<option value="">all</option>' + p.geometry.levels.map(l => `<option value="${l.z}">${esc(l.name)}</option>`).join("");
+  refreshList();
+  if ($("#model").classList.contains("on")) draw();
+}
+function renderCombos() {
+  if (!current) return;
+  const ls = $("#lsFilter").value;
+  const rows = current.summary.combinations.filter(c => !ls || c.limit_state === ls);
+  $("#combos").innerHTML = rows.length ? `<table><tr><th>Name</th><th>Limit state</th><th>Combination</th><th>Clause</th></tr>${rows.map(c => `<tr><td>${esc(c.name)}</td><td>${esc(c.limit_state)}</td><td>${esc(c.text)}</td><td class="muted">${esc(c.clause)}</td></tr>`).join("")}</table>` : '<span class="muted">No combinations.</span>';
+}
+$("#lsFilter").onchange = renderCombos;
+$("#regen").onclick = () => current && replaceData(api("regenerate", { project: current.data }));
+
+// ---------------------------------------------------------------- materials / detailing / codes
+let codes = null;
+function initCodeTabs() {
+  codes = api("codes");
+  const opts = Object.keys(codes.grades).map(c => `<option>${esc(c)}</option>`).join("");
+  $("#mCode").innerHTML = opts; $("#dCode").innerHTML = opts;
+  $("#mCode").value = $("#dCode").value = "BS8110";
+  mNote(); dExp();
+  $("#catalogue").innerHTML = Object.entries(codes.catalogue).map(([area, items]) => `<h3 style="margin:12px 0 4px;font-size:14px;text-transform:capitalize">${esc(area)}</h3><table>${items.map(i => `<tr><td style="width:110px" class="${i.status === "available" ? "ok" : i.status === "profile" ? "" : "muted"}">${esc(i.status)}</td><td>${esc(i.id)}</td><td class="muted">${esc(i.title)}</td></tr>`).join("")}</table>`).join("");
+}
+function mNote() { $("#mNote").textContent = $("#mCode").value === "BS8110" ? "BS 8110 uses cube strength fcu." : "Cylinder strength (f'c / fck)."; }
+$("#mCode").onchange = mNote;
+$("#mGo").onclick = () => { try { traceCards(api("material", { code: $("#mCode").value, fc: +$("#mFc").value, fy: +$("#mFy").value, units: $("#mUnits").value }), $("#mOut")); } catch (e) { showError($("#mOut"), e); } };
+function dExp() { $("#dExp").innerHTML = codes.exposures[$("#dCode").value].map(x => `<option>${esc(x)}</option>`).join(""); }
+$("#dCode").onchange = dExp;
+$("#dGo").onclick = () => { try { traceCards(api("detailing", { code: $("#dCode").value, element: $("#dEl").value, exposure: $("#dExp").value, fc: +$("#dFc").value, fy: +$("#dFy").value, bar: +$("#dBar").value }), $("#dOut")); } catch (e) { showError($("#dOut"), e); } };
+
+// ---------------------------------------------------------------- 3D view
+const COLORS = { column: 0x4f8fd6, beam: 0x8fb8e3, slab: 0xb8c4d0, wall: 0xc9a46a, retaining_wall: 0xa8794a, footing: 0x7d8a99, pile_cap: 0x7d8a99, pile: 0x5b6776, raft: 0x7d8a99, water_tank: 0x3fb7c9, stair: 0xd09b5b };
+let THREE, Orbit, renderer, scene, camera, controls, built = false, meshes = [];
+async function initThree() {
+  if (THREE) return true;
+  try { THREE = await import("three"); Orbit = (await import("./vendor/OrbitControls.js")).OrbitControls; }
+  catch (e) { $("#view").innerHTML = '<div style="color:#fff;padding:20px">The 3D view could not start: ' + esc(e.message) + '</div>'; return false; }
+  renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setPixelRatio(devicePixelRatio);
+  $("#view").prepend(renderer.domElement);
+  scene = new THREE.Scene(); scene.background = new THREE.Color(0x0f1720);
+  camera = new THREE.PerspectiveCamera(45, 1, 0.1, 5000); camera.up.set(0, 0, 1);
+  controls = new Orbit(camera, renderer.domElement);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x334455, 1.1));
+  const d = new THREE.DirectionalLight(0xffffff, 1.2); d.position.set(50, -80, 120); scene.add(d);
+  new ResizeObserver(resize).observe($("#view"));
+  (function loop() { requestAnimationFrame(loop); controls.update(); renderer.render(scene, camera); })();
+  return true;
+}
+function resize() { const r = $("#view").getBoundingClientRect(); if (!r.width) return; renderer.setSize(r.width, r.height); camera.aspect = r.width / r.height; camera.updateProjectionMatrix(); }
+const mat = (kind, extra = {}) => new THREE.MeshStandardMaterial({ color: COLORS[kind] ?? 0xaaaaaa, roughness: .8, ...extra });
+function prism(outline, z0, h, m) { const s = new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y))); const mesh = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false }), m); mesh.position.z = z0; return mesh; }
+function segment(a, b, w, d, m) { const len = Math.hypot(b[0] - a[0], b[1] - a[1]); const mesh = new THREE.Mesh(new THREE.BoxGeometry(len, w, d), m); mesh.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); mesh.rotation.z = Math.atan2(b[1] - a[1], b[0] - a[0]); return mesh; }
+function addLine(pts, color) { const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(...p))), new THREE.LineBasicMaterial({ color })); scene.add(ln); meshes.push(ln); return ln; }
+function build() {
+  meshes.forEach(m => scene.remove(m)); meshes = [];
+  const g = current.summary.geometry;
+  for (const e of g.elements) {
+    let m; const mt = mat(e.kind);
+    if (e.shape === "box") { m = new THREE.Mesh(new THREE.BoxGeometry(...e.size), mt); m.position.set(...e.center); m.rotation.z = (e.rotation || 0) * Math.PI / 180; }
+    else if (e.shape === "cylinder") { m = new THREE.Mesh(new THREE.CylinderGeometry(e.radius, e.radius, e.size[2], 20), mt); m.rotation.x = Math.PI / 2; m.position.set(...e.center); }
+    else if (e.shape === "segment" || e.shape === "ramp") m = segment(e.a, e.b, e.width, e.depth, mt);
+    else if (e.shape === "prism") m = prism(e.outline, e.top - e.thickness, e.thickness, mt);
+    else if (e.shape === "tank") {
+      m = new THREE.Group(); m.add(prism(e.outline, e.bottom - e.base, e.base, mat("water_tank")));
+      for (let i = 0; i < e.outline.length; i++) { const a = e.outline[i], b = e.outline[(i + 1) % e.outline.length]; m.add(segment([...a, (e.bottom + e.top) / 2], [...b, (e.bottom + e.top) / 2], e.wall, e.top - e.bottom, mat("wall"))); }
+      m.add(prism(e.outline, e.bottom, e.water, new THREE.MeshStandardMaterial({ color: 0x3fb7c9, transparent: true, opacity: .45 })));
+    } else continue;
+    m.userData = { kind: e.kind, z: e.center ? e.center[2] : (e.a ? e.a[2] : e.top ?? e.bottom) };
+    scene.add(m); meshes.push(m);
+  }
+  for (const l of g.grid) addLine([[l.a[0], l.a[1], 0], [l.b[0], l.b[1], 0]], 0x50657a);
+  if (!g.elements.length && g.grid.length) {  // new project: show level planes as outlines
+    const xs = g.grid.flatMap(l => [l.a[0], l.b[0]]), ys = g.grid.flatMap(l => [l.a[1], l.b[1]]);
+    const x0 = Math.min(...xs) + 2, x1 = Math.max(...xs) - 2, y0 = Math.min(...ys) + 2, y1 = Math.max(...ys) - 2;
+    for (const lv of g.levels) { const ln = addLine([[x0, y0, lv.z], [x1, y0, lv.z], [x1, y1, lv.z], [x0, y1, lv.z], [x0, y0, lv.z]], lv.name === "Roof" ? 0x6aa5dc : 0x9fb3c8); ln.userData = { kind: "level", z: lv.z }; }
+    for (const l of g.grid) for (const lv of [g.levels[0], g.levels[g.levels.length - 1]]) addLine([[l.a[0], l.a[1], lv.z], [l.b[0], l.b[1], lv.z]], 0x50657a);
+  }
+  const kinds = [...new Set(g.elements.map(e => e.kind))];
+  $("#legend").innerHTML = kinds.length ? kinds.map(k => `<span class="pill"><span style="color:#${(COLORS[k] ?? 0xaaaaaa).toString(16).padStart(6, "0")}">■</span> ${esc(k.replace("_", " "))}</span>`).join("") : '<span class="muted small">Grid and levels only – no elements placed yet.</span>';
+  resetView(); built = true; filter();
+}
+function resetView() {
+  const g = current.summary.geometry; let [cx, cy] = g.center; let ext = g.extent;
+  if (!g.elements.length && g.grid.length) { const xs = g.grid.flatMap(l => [l.a[0], l.b[0]]), ys = g.grid.flatMap(l => [l.a[1], l.b[1]]); cx = (Math.min(...xs) + Math.max(...xs)) / 2; cy = (Math.min(...ys) + Math.max(...ys)) / 2; ext = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)); }
+  const top = Math.max(...g.levels.map(l => l.z), 3); const r = Math.max(ext, top) * 1.6;
+  controls.target.set(cx, cy, top / 3); camera.position.set(cx + r * 0.8, cy - r, top / 3 + r * 0.7); controls.update();
+}
+function filter() { const zmax = parseFloat($("#lvlFilter").value); meshes.forEach(m => { if (m.userData.kind) m.visible = isNaN(zmax) || m.userData.z <= zmax + 0.01; }); }
+$("#lvlFilter").onchange = filter; $("#resetView").onclick = () => current && built && resetView();
+async function draw() { if (!current) return; if (!(await initThree())) return; resize(); if (!built) build(); }
+
+// ---------------------------------------------------------------- boot
+window.addEventListener("beforeunload", e => { if (current && current.dirty) { e.preventDefault(); e.returnValue = ""; } });
+updateHeader();
+refreshList();
+try {
+  await loadEngine();
+  const inf = api("info");
+  $("#ver").textContent = "v" + inf.version; $("#disc").textContent = inf.disclaimer;
+  initCodeTabs();
+  setStatus("");
+  npUpdate();
+} catch (e) { setStatus("The calculation engine failed to load: " + e.message, "err"); console.error(e); }

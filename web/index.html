@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Building Structure</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+<script src="config.js"></script>
+</head>
+<body>
+<header>
+  <img src="icon.svg" alt="">
+  <h1>Building Structure</h1><span id="ver" class="hdr-muted"></span>
+  <span class="sp"></span>
+  <span id="current" class="hdr-muted"></span>
+  <button id="saveBtn" class="hdr-btn" disabled>Save</button>
+  <button id="settingsBtn" class="hdr-btn" title="Storage settings">Storage</button>
+</header>
+<nav id="tabs">
+  <button data-t="projects" class="on">Projects</button>
+  <button data-t="newproject">New Project</button>
+  <button data-t="workspace">Workspace</button>
+  <button data-t="model">3D model</button>
+  <button data-t="loads">Loads &amp; combinations</button>
+  <button data-t="materials">Materials</button>
+  <button data-t="detailing">Cover &amp; laps</button>
+  <button data-t="codes">Codes</button>
+</nav>
+<div id="loading" class="banner">Loading the calculation engine… (first visit can take ~20 s)</div>
+<main>
+  <!-- PROJECTS -->
+  <section id="projects" class="on">
+    <div class="grid2">
+      <div>
+        <div class="card">
+          <h2>Start</h2>
+          <p><button data-goto="newproject">New Project…</button></p>
+          <div class="row">
+            <label>Or a sample building<select id="sampleCode"><option value="BS">BS 8110</option><option value="EC2">Eurocode 2</option><option value="ACI">ACI 318-19</option></select></label>
+            <button class="ghost" id="makeSample">Open sample</button>
+          </div>
+          <p class="muted small">Sample: 5-storey RC building on bored piles with a basement retaining wall and a rooftop pool.</p>
+        </div>
+        <div class="card">
+          <h2>Import / export</h2>
+          <div class="row">
+            <label class="filebtn ghost">Import .rcs.json<input type="file" id="importFile" accept=".json"></label>
+            <button class="ghost" id="exportBtn" disabled>Download current</button>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="row between"><h2 id="storeTitle">Projects</h2><button class="ghost" id="refreshList">Refresh</button></div>
+        <p id="storeNote" class="muted small"></p>
+        <div class="list" id="plist"><span class="muted">Loading…</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- NEW PROJECT -->
+  <section id="newproject">
+    <div class="np">
+      <form id="npForm" class="card" autocomplete="off" novalidate>
+        <h2>Project Properties</h2>
+        <table class="props">
+          <tbody>
+            <tr class="sec"><th colspan="2">Project information</th></tr>
+            <tr><td>Project name <span class="req">*</span></td><td><input name="name" placeholder="Required"><div class="err" data-for="name"></div></td></tr>
+            <tr><td>Project number</td><td><input name="number"></td></tr>
+            <tr><td>Location</td><td><input name="location"></td></tr>
+            <tr><td>Building type</td><td><input name="building_type" placeholder="e.g. Villa, Office"></td></tr>
+            <tr><td>Description</td><td><textarea name="description" rows="2"></textarea></td></tr>
+
+            <tr class="sec"><th colspan="2">Design code, units and reference level</th></tr>
+            <tr><td>Design code</td><td><select name="code"><option value="BS8110">BS 8110 (loads BS 8110 / BS 6399)</option><option value="EN1992-1-1">Eurocode 2 (loads EN 1990)</option><option value="ACI318-19">ACI 318-19 (loads ASCE 7-22)</option></select><div class="err" data-for="code"></div></td></tr>
+            <tr><td>Length unit</td><td><select name="length_unit"><option value="m">meters (m)</option><option value="mm">millimeters (mm)</option><option value="ft">feet (ft)</option></select></td></tr>
+            <tr><td>Ground-floor elevation</td><td><span class="unit-in"><input name="ground_elevation" value="0.00"><i class="u"></i></span><div class="err" data-for="ground_elevation"></div></td></tr>
+
+            <tr class="sec"><th colspan="2">Floor configuration</th></tr>
+            <tr><td>Above-ground floors <span class="hint" title="The ground floor counts as the first above-ground floor: 2 = Ground Floor + First Floor">ⓘ</span></td><td><input name="floors_above" value="2" inputmode="numeric"><div class="err" data-for="floors_above"></div></td></tr>
+            <tr><td>Basements</td><td><input name="basements" value="0" inputmode="numeric"><div class="err" data-for="basements"></div></td></tr>
+            <tr><td>Ground-floor height</td><td><span class="unit-in"><input name="ground_height" value="3.5"><i class="u"></i></span><div class="err" data-for="ground_height"></div></td></tr>
+            <tr><td>Typical upper-floor height</td><td><span class="unit-in"><input name="typical_height" value="3.5"><i class="u"></i></span><div class="err" data-for="typical_height"></div></td></tr>
+
+            <tr class="sec"><th colspan="2">Floor schedule</th></tr>
+            <tr><td colspan="2">
+              <table class="sched"><thead><tr><th>Floor name</th><th>Floor-to-floor height</th><th>Level elevation</th></tr></thead><tbody id="schedBody"></tbody></table>
+              <div class="err" data-for="floors"></div>
+            </td></tr>
+
+            <tr class="sec"><th colspan="2">Structural grid</th></tr>
+            <tr><td>Spans in X</td><td><input name="x_spans" value="3" inputmode="numeric"><div class="err" data-for="x_spans"></div></td></tr>
+            <tr><td>Spans in Y</td><td><input name="y_spans" value="2" inputmode="numeric"><div class="err" data-for="y_spans"></div></td></tr>
+            <tr><td>Typical X span</td><td><span class="unit-in"><input name="x_span" value="4"><i class="u"></i></span><div class="err" data-for="x_span"></div></td></tr>
+            <tr><td>Typical Y span</td><td><span class="unit-in"><input name="y_span" value="5"><i class="u"></i></span><div class="err" data-for="y_span"></div></td></tr>
+
+            <tr class="sec"><th colspan="2">Custom span lengths</th></tr>
+            <tr><td>X spacing</td><td><select name="x_mode"><option value="uniform">Uniform</option><option value="custom">Custom</option></select><div id="xCustom" class="custom"></div></td></tr>
+            <tr><td>Y spacing</td><td><select name="y_mode"><option value="uniform">Uniform</option><option value="custom">Custom</option></select><div id="yCustom" class="custom"></div></td></tr>
+
+            <tr class="sec"><th colspan="2">Grid labels and origin</th></tr>
+            <tr><td>X-axis labels</td><td><input name="x_labels" placeholder="A, B, C, … (default)"><div class="err" data-for="x_labels"></div></td></tr>
+            <tr><td>Y-axis labels</td><td><input name="y_labels" placeholder="1, 2, 3, … (default)"><div class="err" data-for="y_labels"></div></td></tr>
+            <tr><td>Grid origin (X, Y)</td><td><span class="unit-in"><input name="origin_x" value="0" class="half"><input name="origin_y" value="0" class="half"><i class="u"></i></span><div class="err" data-for="origin_x"></div><div class="err" data-for="origin_y"></div></td></tr>
+          </tbody>
+        </table>
+        <div class="row end">
+          <span id="npStatus" class="muted small"></span>
+          <button type="button" class="ghost" id="npCancel">Cancel</button>
+          <button type="submit" id="npCreate">Create Project</button>
+        </div>
+      </form>
+      <div>
+        <div class="card"><h2>Plan preview</h2><div id="planPrev" class="prev"></div></div>
+        <div class="card"><h2>Elevation preview</h2><div id="elevPrev" class="prev"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- WORKSPACE -->
+  <section id="workspace">
+    <div class="grid2w">
+      <div class="card" id="summary"><h2>Workspace</h2><p class="muted">Create or open a project.</p></div>
+      <div class="card"><h2>Checks</h2><div id="issues" class="muted">–</div></div>
+    </div>
+  </section>
+
+  <section id="model">
+    <div class="card">
+      <div class="row" style="margin-bottom:10px">
+        <label>Show up to level<select id="lvlFilter"></select></label>
+        <button class="ghost" id="resetView">Reset view</button>
+        <span id="legend"></span>
+      </div>
+      <div id="view"><span class="hint3d">Drag to rotate · right-drag to pan · scroll to zoom</span></div>
+    </div>
+  </section>
+
+  <section id="loads">
+    <div class="card"><h2>Load cases</h2><div id="cases" class="muted">Open a project first.</div></div>
+    <div class="card">
+      <div class="row between" style="margin-bottom:8px">
+        <h2 style="margin:0">Load combinations</h2>
+        <div class="row">
+          <label>Limit state<select id="lsFilter"><option value="">all</option></select></label>
+          <button class="ghost" id="regen">Regenerate</button>
+        </div>
+      </div>
+      <div class="scroll" id="combos"></div>
+    </div>
+  </section>
+
+  <section id="materials">
+    <div class="card">
+      <h2>Material properties</h2>
+      <div class="row">
+        <label>Code<select id="mCode"></select></label>
+        <label>Concrete strength (MPa)<input id="mFc" type="number" value="35"></label>
+        <label>Steel fy (MPa)<input id="mFy" type="number" value="500"></label>
+        <label>Units<select id="mUnits"><option>SI</option><option>Imperial</option></select></label>
+        <button id="mGo">Calculate</button>
+      </div>
+      <p class="muted small" id="mNote"></p>
+    </div>
+    <div id="mOut"></div>
+  </section>
+
+  <section id="detailing">
+    <div class="card">
+      <h2>Cover, spacing, anchorage and laps</h2>
+      <div class="row">
+        <label>Code<select id="dCode"></select></label>
+        <label>Element<select id="dEl"><option>beam</option><option>column</option><option>slab</option><option>wall</option><option>footing</option></select></label>
+        <label>Exposure<select id="dExp"></select></label>
+        <label>Concrete (MPa)<input id="dFc" type="number" value="35"></label>
+        <label>fy (MPa)<input id="dFy" type="number" value="500"></label>
+        <label>Bar Ø (mm)<input id="dBar" type="number" value="16"></label>
+        <button id="dGo">Calculate</button>
+      </div>
+    </div>
+    <div id="dOut"></div>
+  </section>
+
+  <section id="codes"><div class="card"><h2>Code Manager</h2><div id="catalogue"></div></div></section>
+</main>
+
+<dialog id="settings">
+  <form method="dialog" class="card" style="margin:0;min-width:min(520px,90vw)">
+    <h2>Where projects are saved</h2>
+    <label class="radio"><input type="radio" name="mode" value="github"> GitHub repository</label>
+    <div id="ghFields" class="indent">
+      <div class="row">
+        <label>Owner<input id="ghOwner"></label>
+        <label>Repository<input id="ghRepo"></label>
+        <label>Branch<input id="ghBranch"></label>
+        <label>Folder<input id="ghDir"></label>
+      </div>
+      <label>Access token<input id="ghToken" type="password" placeholder="github_pat_…" style="width:100%"></label>
+      <p class="muted small">Create a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained token</a> with access to this repository only and the permission <b>Contents: Read and write</b>. It is kept only in this browser.</p>
+    </div>
+    <label class="radio"><input type="radio" name="mode" value="browser"> This browser only (no GitHub)</label>
+    <div class="row end"><span id="ghTest" class="small"></span><button value="cancel" class="ghost">Cancel</button><button id="settingsSave" value="ok">Save</button></div>
+  </form>
+</dialog>
+
+<footer id="disc"></footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>

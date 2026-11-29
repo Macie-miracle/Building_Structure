@@ -23,6 +23,8 @@ class ProjectInfo:
     number: str = ""
     client: str = ""
     location: str = ""
+    building_type: str = ""
+    description: str = ""
     designer: str = ""
     checker: str = ""
     approver: str = ""

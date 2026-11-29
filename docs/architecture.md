@@ -37,7 +37,7 @@ flowchart TB
   end
 
   subgraph OUT["Outputs (Phases 7–8)"]
-    DWG[DWG/DXF/PDF drawings, no paid SDK] --- IFC[IFC 4 with rebar] --- DOC[PDF/DOCX/XLSX reports · QTO, English]
+    DWG[DXF writer + free ODA File Converter for DWG · PDF] --- IFC[IFC 4 with rebar] --- DOC[PDF/DOCX/XLSX reports · QTO, English]
   end
 
   UI <--> PY
@@ -83,6 +83,11 @@ flowchart TB
 | `rcstruct.modeller` | Modeller commands (placement, bulk placement, pile groups, copy, move, mirror, array, copy-to-levels, edit, rename, storey height, selection) |
 | `rcstruct.io` | Save/load, version history, restore, autosave |
 | `rcstruct.samples` | The sample 5-storey building on bored piles with basement wall and rooftop pool |
+| `rcstruct.webapi` | JSON entry point used by the browser app (Pyodide runs the package in the browser) |
+| `rcstruct.newproject` | New Project properties: validation, floor schedule, grid, project creation |
+| `rcstruct.webbuild` | Builds the static site (`web/` + Python sources) for Cloudflare Pages or local use |
+| `rcstruct.gui` | Desktop launcher: builds and serves the web app on 127.0.0.1:8765 |
+| `rcstruct.viewer` | Resolves elements to 3D primitives for viewers |
 | `rcstruct.cli` | `rcstruct codes | params | material | sample | info | combos | units | export-json` |
 
 ## Object model
@@ -163,6 +168,6 @@ Phase 3 adds member design methods (`flexure`, `shear`, `torsion`, `pm_interacti
 4. Foundations: piles, pile caps, footings, rafts, geotechnical reports
 5. Special structures: retaining walls, pools and water-retaining structures
 6. Detailing: rebar engine, 3D rebar, clash detection, BBS
-7. Drawings and BIM: 2D drawings, DWG (no paid SDK) / PDF / IFC export
+7. Drawings and BIM: 2D drawings, DXF (+ DWG via the free ODA File Converter) / PDF / IFC export
 8. Documents: report templates, QTO, cost estimate (English only)
 9. QA and release: verification manual, user manual, tutorials, installer, licensing
