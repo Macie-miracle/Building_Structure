@@ -58,6 +58,32 @@ Example: 2 above-ground floors, 0 basements and 3.5 m heights give Ground Floor 
 +3.50 m and Roof +7.00 m. 3 X spans of 4 m and 2 Y spans of 5 m give a 12 m × 10 m grid with 4 grid
 lines along X and 3 along Y.
 
+## Loads & combinations tab
+
+1. Pick the design code with the buttons at the top: **BS 8110** (loads to BS 6399, combinations to
+   BS 8110-1 Table 2.1), **Eurocode 2** (EN 1991-1-1 loads, EN 1990 combinations) or **ACI 318-19**
+   (ASCE 7-22 loads and combinations). The concrete unit weight, partition allowance and imposed loads
+   change to that code's values.
+2. Enter the slab thickness, finishes, services and partitions, and optionally a design wind pressure
+   q with a net pressure coefficient Cp (0 = no wind).
+3. Choose the use of each level (residential, office, shop, roof). The imposed load qk and its code
+   reference fill in, and you can overwrite qk.
+4. Click **Apply loads and generate combinations**. This sets the project's design code and creates the
+   load cases DL (slab self-weight), SDL (finishes and services), LL (floor imposed and partitions),
+   LR (roof imposed) and WX/WY (wind). It applies area loads on every level, applies wind forces at
+   each level and generates the code's combinations. Then click **Save**.
+
+**Load calculation notes** below the tables show every step with its formula, numbers and clause:
+- load factors
+- dead and imposed loads per m²
+- loads per level and the total factored load
+- wind forces
+- BS 8110 notional horizontal loads or the EC2 imperfection forces
+- every combination
+
+The wind force is simplified (F = q·Cp,net·B·h at the plan centre); the full wind calculation to
+BS 6399-2, EN 1991-1-4 or ASCE 7 is planned for a later phase.
+
 ## Hosting on GitHub Pages
 
 The site is static. `.github/workflows/pages.yml` tests, builds and publishes it on every push to `main`

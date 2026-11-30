@@ -363,6 +363,7 @@ function showProject() {
   renderCombos();
   $("#lvlFilter").innerHTML = '<option value="">all</option>' + p.geometry.levels.map(l => `<option value="${l.z}">${esc(l.name)}</option>`).join("");
   refreshList();
+  loadForm();
   if ($("#model").classList.contains("on")) draw();
 }
 function renderCombos() {
@@ -372,6 +373,46 @@ function renderCombos() {
   $("#combos").innerHTML = rows.length ? `<table><tr><th>Name</th><th>Limit state</th><th>Combination</th><th>Clause</th></tr>${rows.map(c => `<tr><td>${esc(c.name)}</td><td>${esc(c.limit_state)}</td><td>${esc(c.text)}</td><td class="muted">${esc(c.clause)}</td></tr>`).join("")}</table>` : '<span class="muted">No combinations.</span>';
 }
 $("#lsFilter").onchange = renderCombos;
+
+// ---------------------------------------------------------------- loads by design code
+let ldForm = null;
+const ldInputs = { slab_thickness: "#ldH", gamma_c: "#ldGc", finishes: "#ldFin", services: "#ldSrv", partitions: "#ldPar", wind_q: "#ldWq", wind_cp: "#ldWcp" };
+function ldSetStatus(msg, cls = "") { $("#ldStatus").textContent = msg; $("#ldStatus").className = "small " + cls; }
+function loadForm(code = null) {
+  if (!current || !pyCall) return;
+  try { ldForm = api("loads_form", { project: current.data, code }); } catch (e) { ldSetStatus(e.message, "bad"); return; }
+  const pr = ldForm.props, t = ldForm.tables;
+  $$("#ldCodes button").forEach(b => b.classList.toggle("on", b.dataset.code === pr.code));
+  const stored = current.data.defaults && current.data.defaults.load_setup;
+  const applied = stored && stored.code === pr.code;
+  $("#ldTitle").textContent = t.title + (applied ? "" : ". Not applied yet: click Apply to define the loads with this code.");
+  for (const [k, sel] of Object.entries(ldInputs)) $(sel).value = pr[k] ?? "";
+  $("#ldGc").title = t.gamma_c_clause; $("#ldPar").title = t.partitions_clause;
+  const elev = Object.fromEntries(current.summary.levels.map(l => [l.name, l.elevation]));
+  $("#ldLevels").innerHTML = pr.levels.slice().reverse().map(r => `<tr data-name="${esc(r.name)}"><td>${esc(r.name)}</td><td class="muted">${esc(elev[r.name] || "")}</td>
+    <td><select>${Object.entries(t.uses).map(([k, u]) => `<option value="${k}" ${k === r.use ? "selected" : ""}>${esc(u.label)}</option>`).join("")}</select></td>
+    <td><input value="${esc(r.qk)}" inputmode="decimal"></td><td class="muted small">${esc(t.uses[r.use].clause)}</td></tr>`).join("");
+  $$("#ldLevels tr").forEach(tr => {
+    const sel = tr.querySelector("select"), inp = tr.querySelector("input");
+    sel.onchange = () => { const u = t.uses[sel.value]; inp.value = u.qk; tr.cells[4].textContent = u.clause; };
+  });
+  $("#ldApply").disabled = false;
+  ldSetStatus("");
+  if (ldForm.notes.length) traceCards(ldForm.notes, $("#ldNotes"));
+  else $("#ldNotes").innerHTML = '<p class="muted">Click <b>Apply loads and generate combinations</b> to see the load calculation notes.</p>';
+}
+$$("#ldCodes button").forEach(b => b.onclick = () => loadForm(b.dataset.code));
+$("#ldApply").onclick = () => {
+  if (!current || !ldForm) return;
+  const props = { code: ldForm.props.code };
+  for (const [k, sel] of Object.entries(ldInputs)) props[k] = $(sel).value.trim();
+  props.levels = $$("#ldLevels tr").map(tr => ({ name: tr.dataset.name, use: tr.querySelector("select").value, qk: tr.querySelector("input").value.trim() }));
+  let r;
+  try { r = api("loads_apply", { project: current.data, props }); }
+  catch (e) { ldSetStatus(e.message.replace(/^ValueError: /, ""), "bad"); return; }
+  replaceData(r.project);
+  ldSetStatus(`Applied: ${current.summary.load_cases.length} load cases, ${current.summary.combinations.length} combinations. Click Save to keep them.`, "ok");
+};
 $("#regen").onclick = () => current && replaceData(api("regenerate", { project: current.data }));
 
 // ---------------------------------------------------------------- materials / detailing / codes
