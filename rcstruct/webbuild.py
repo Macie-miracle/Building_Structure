@@ -16,6 +16,7 @@ from . import __version__
 PKG = Path(__file__).resolve().parent
 ROOT = PKG.parent
 WEB = ROOT / "web"
+CDN = "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/"
 
 
 def build(out: Path, pyodide_dir: Path | None = None) -> Path:
@@ -37,8 +38,7 @@ def build(out: Path, pyodide_dir: Path | None = None) -> Path:
     if pyodide_dir:  # serve Pyodide locally instead of from the CDN
         shutil.copytree(pyodide_dir, out / "pyodide")
         cfg = (out / "config.js").read_text()
-        cfg = cfg.replace('"https://cdn.jsdelivr.net/pyodide/v0.26.4/full/"', '"pyodide/"')
-        (out / "config.js").write_text(cfg)
+        (out / "config.js").write_text(cfg.replace(CDN, "pyodide/"))
     return out
 
 

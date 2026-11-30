@@ -5,14 +5,29 @@
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const CFG = window.RCS_CONFIG || {};
+// Built-in settings; web/config.js (optional) can override them.
+const CFG = {
+  pyodide: "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/",
+  defaultRepo: { owner: "Macie-miracle", repo: "Building_Structure_Projects", branch: "main", dir: "projects" },
+  ...(window.RCS_CONFIG || {}),
+};
+if (!CFG.pyodide.endsWith("/")) CFG.pyodide += "/";
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 
 // ---------------------------------------------------------------- engine
 let pyCall = null;
 async function loadEngine() {
-  await new Promise((ok, fail) => { const s = document.createElement("script"); s.src = CFG.pyodide + "pyodide.js"; s.onload = ok; s.onerror = () => fail(new Error("could not load Pyodide from " + CFG.pyodide)); document.head.append(s); });
-  const py = await window.loadPyodide({ indexURL: CFG.pyodide });
+  // try the configured address first, then a mirror (some networks block one CDN)
+  const urls = [...new Set([CFG.pyodide, "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/", "https://pyodide-cdn2.iodide.io/v0.26.4/full/"])];
+  let base = null;
+  for (const u of urls) {
+    try {
+      await new Promise((ok, fail) => { const s = document.createElement("script"); s.src = u + "pyodide.js"; s.onload = ok; s.onerror = fail; document.head.append(s); });
+      base = u; break;
+    } catch { console.warn("Pyodide not reachable at " + u); }
+  }
+  if (!base) throw new Error("could not download the Python runtime (Pyodide). Check the internet connection, or whether a firewall or browser extension blocks " + urls.join(" and "));
+  const py = await window.loadPyodide({ indexURL: base });
   const man = await (await fetch("py/manifest.json", { cache: "no-store" })).json();
   await Promise.all(man.files.map(async f => {
     const txt = await (await fetch("py/" + f + "?v=" + man.version)).text();
