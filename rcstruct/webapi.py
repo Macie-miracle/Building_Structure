@@ -5,7 +5,6 @@ browser can store them anywhere (GitHub repo, browser storage, download)."""
 from __future__ import annotations
 
 from collections import Counter
-from typing import Any
 
 from . import DISCLAIMER, __version__, units as U
 from .codes import default_registry

@@ -5,6 +5,13 @@ Building Structure runs in a web browser with nothing to install. The calculatio
 [Pyodide](https://pyodide.org) (Python compiled to WebAssembly), so every result and calculation trace
 matches the desktop and CLI exactly.
 
+## Opening the app
+
+* Online: **https://macie-miracle.github.io/Building_Structure/** (Chrome or Edge recommended).
+* On Windows: the **Building Structure** icon on the Desktop.
+
+The first visit takes about 20 seconds while the engine loads. After that the browser caches it.
+
 ## Where projects are saved
 
 Use the **Storage** button in the header.

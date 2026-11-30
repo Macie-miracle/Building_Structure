@@ -1,24 +1,47 @@
-# Building_Structure
+# Building Structure
 
 Software for the analysis, design, 3D modelling, drawing production and documentation of reinforced
-concrete structures, built in phases. **Phase 1 (core) is in this repository:** data model, units, Code
-Manager, grid modeller, materials, soil input, loads and load combinations.
+concrete structures, built in phases. Phase 1 (core) is done: data model, units, Code Manager, grid
+modeller, materials, soil input, loads and load combinations. It also has a browser app with a
+**New Project** tab.
+
+## Run the software
+
+| Where | How |
+|---|---|
+| Any computer | Open **https://macie-miracle.github.io/Building_Structure/** in Chrome or Edge. Nothing to install. |
+| Your Windows PC | Double-click the **Building Structure** icon on the Desktop (set up by `scripts/install_windows.ps1`). |
+| From source | `python scripts/build_web.py` then `python -m http.server -d site 8000`, or `python -m rcstruct gui` |
+
+Projects are saved as `.rcs.json` files in a private GitHub repository (by default
+`Building_Structure_Projects`, folder `projects/`) or in the browser. Click **Storage** in the app to
+connect. The [web app guide](docs/web-app.md) explains the access token and hosting.
 
 | | |
 |---|---|
-| Codes (Phase 1) | BS 8110 + BS 6399 loads, ACI 318-19, EN 1992-1-1 (+ National Annex profiles), ASCE 7-22, EN 1990 |
+| Codes | BS 8110 + BS 6399 loads (default), ACI 318-19, EN 1992-1-1 (+ National Annex profiles), ASCE 7-22, EN 1990 |
 | Elements | columns, beams (incl. tie/transfer), slabs (all types), walls, footings, piles, pile caps, rafts, stairs, retaining walls, pools/tanks, corbels & misc. |
 | Units | SI and Imperial, switchable at any time (model stored in SI) |
 | Traceability | every computed value carries its formula, substituted numbers and clause |
-| File | documented JSON project file with version history and autosave |
+| File | documented JSON project file with version history |
 
-### Web app
+## Folder layout
 
-Runs in the browser with nothing to install, and saves projects as files in a private GitHub repository
-(`Building_Structure_Projects`, folder `projects/`). It includes the **New Project** tab (floors, floor schedule, structural grid, live plan and
-elevation previews). See the [web app guide](docs/web-app.md) for the access token and GitHub Pages hosting.
+| Folder | Contents |
+|---|---|
+| `rcstruct/` | The calculation engine (Python, standard library only). It runs in the browser and on the command line. |
+| `rcstruct/codes/` | Design code modules (BS 8110, EC2, ACI 318, loads codes) with clause references |
+| `rcstruct/model/` | Project data model: grid, levels, sections, elements, loads, soil |
+| `rcstruct/io/` | Project file format (`.rcs.json`) |
+| `rcstruct/gui/` | Desktop launcher: serves the web app on your computer |
+| `web/` | The browser app: page, styles, script, icon, three.js for the 3D view |
+| `scripts/` | `build_web.py` (builds the site into `site/`) and `install_windows.ps1` (Desktop icon) |
+| `tests/` | Verification and unit tests (`python -m pytest`) |
+| `docs/` | Guides and design notes (see below) |
+| `examples/` | Python example: the sample 5-storey building |
+| `.github/workflows/` | `pages.yml` publishes the web app to GitHub Pages on every push to `main` |
 
-### Command line
+## Command line
 
 ```bash
 pip install -e ".[test]"
@@ -28,22 +51,13 @@ rcstruct sample building.rcs.json --code BS        # sample 5-storey building on
 rcstruct info building.rcs.json
 ```
 
-### Windows: Desktop icon
+## Documentation
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\install_windows.ps1
-```
-
-This installs Python 3.12 with winget if needed, installs the app for your user, and creates a **Building Structure**
-icon on the Desktop. The icon serves the same web app from your computer and opens it in your browser
-(an internet connection is needed). On any OS you can also run `python -m rcstruct gui`.
-
-Documentation:
-[web app](docs/web-app.md) ·
-[architecture](docs/architecture.md) ·
-[assumptions & open questions](docs/assumptions.md) ·
-[user guide](docs/user-guide-phase1.md) ·
-[verification](docs/verification-phase1.md)
+* [Web app guide](docs/web-app.md): running, storage, New Project tab, hosting
+* [User guide (Phase 1)](docs/user-guide-phase1.md): command line and Python API
+* [Architecture](docs/architecture.md)
+* [Assumptions & open questions](docs/assumptions.md)
+* [Verification](docs/verification-phase1.md)
 
 > **Disclaimer:** results produced by this software must be checked and approved by a qualified,
 > licensed structural engineer.
