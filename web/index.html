@@ -139,6 +139,24 @@
   </section>
 
   <section id="loads">
+    <div class="card" id="ldCard">
+      <h2>Design code and loads</h2>
+      <div class="seg" id="ldCodes" role="group" aria-label="Design code">
+        <button type="button" data-code="BS8110">BS 8110</button><button type="button" data-code="EN1992-1-1">Eurocode 2</button><button type="button" data-code="ACI318-19">ACI 318-19</button>
+      </div>
+      <p class="muted small" id="ldTitle">Open a project first.</p>
+      <div class="row ld-in">
+        <label>Slab thickness (mm)<input id="ldH" inputmode="decimal"></label>
+        <label>Concrete unit weight γc (kN/m³)<input id="ldGc" inputmode="decimal"></label>
+        <label>Finishes (kN/m²)<input id="ldFin" inputmode="decimal"></label>
+        <label>Services and ceiling (kN/m²)<input id="ldSrv" inputmode="decimal"></label>
+        <label>Partitions (kN/m²)<input id="ldPar" inputmode="decimal"></label>
+        <label>Wind pressure q (kN/m², 0 = none)<input id="ldWq" inputmode="decimal"></label>
+        <label>Net pressure coefficient Cp<input id="ldWcp" inputmode="decimal"></label>
+      </div>
+      <table class="ld-levels"><thead><tr><th>Level</th><th>Elevation</th><th>Use</th><th>Imposed load qk (kN/m²)</th><th>Code reference</th></tr></thead><tbody id="ldLevels"></tbody></table>
+      <div class="row end"><span id="ldStatus" class="small"></span><button type="button" id="ldApply" disabled>Apply loads and generate combinations</button></div>
+    </div>
     <div class="card"><h2>Load cases</h2><div id="cases" class="muted">Open a project first.</div></div>
     <div class="card">
       <div class="row between" style="margin-bottom:8px">
@@ -150,6 +168,8 @@
       </div>
       <div class="scroll" id="combos"></div>
     </div>
+    <h2 class="sec-h">Load calculation notes</h2>
+    <div id="ldNotes"><p class="muted">Choose the design code above and click <b>Apply</b> to see the load calculation notes.</p></div>
   </section>
 
   <section id="materials">

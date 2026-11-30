@@ -70,6 +70,14 @@ on the assumptions below. Each one can be changed. Please answer the open questi
    through the GitHub API, with a fine-grained token kept in the browser. The Desktop icon serves the same site
    locally. New projects default to BS 8110.
 
+7. **Floor loads by code (Nov 2026):** the Loads tab uses tabulated values that an engineer must
+   confirm for the project and its National Annex:
+   - Concrete unit weight: 24 kN/m³ (BS), 25 kN/m³ (EN 1991-1-1 Table A.1), 150 lb/ft³ (ASCE 7).
+   - Partition allowance: BS 6399-1 1.0 kN/m², EN 1991-1-1 6.3.1.2(8) 0.8 kN/m², ASCE 7-22 4.3.2 15 psf.
+   - Imposed loads: BS 6399-1 Table 1 / BS 6399-3, EN 1991-1-1 Tables 6.2 and 6.10 (recommended values),
+     ASCE 7-22 Table 4.3-1.
+   - Wind: simplified to F = q·Cp,net·B·h until the wind module is written.
+
 ### BS 8110 assumptions to verify
 * Strengths are **cube** strengths (fcu). With the BS module, `ConcreteMaterial.fc` is fcu, and grade names are "C35 (fcu)".
 * γm for reinforcement is 1.05, per Amendment 3:2005. Profiles can restore the original 1.15.

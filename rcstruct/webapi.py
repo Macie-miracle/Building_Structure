@@ -98,6 +98,29 @@ def regenerate(project: dict) -> dict:
     return p.to_dict()
 
 
+def loads_form(project: dict, code: str | None = None) -> dict:
+    """Load setup (stored, or the code's defaults) for the Loads tab."""
+    from . import loadsetup
+    p = Project.from_dict(project)
+    out = loadsetup.defaults(p, code)
+    if p.defaults.get("load_setup") and (code is None or code == p.defaults["load_setup"].get("code")):
+        try:
+            out["notes"] = loadsetup.render_notes(loadsetup.apply(p, out["props"]), p.unit_system)
+        except ValueError:
+            out["notes"] = []
+    else:
+        out["notes"] = []
+    return out
+
+
+def loads_apply(project: dict, props: dict) -> dict:
+    """Apply the load setup: set the code, create load cases/loads, generate combinations."""
+    from . import loadsetup
+    p = Project.from_dict(project)
+    notes = loadsetup.apply(p, props)
+    return {"project": p.to_dict(), "notes": loadsetup.render_notes(notes, p.unit_system)}
+
+
 def _elev(v: float, unit: str) -> str:
     """0.00 m, +3.50 m, -3.00 m (whole numbers in mm), as in the New Project previews."""
     txt = f"{v:.0f}" if unit == "mm" else f"{v:.2f}"
@@ -107,7 +130,7 @@ def _elev(v: float, unit: str) -> str:
 
 
 _PUBLIC = {"info", "codes", "material", "detailing", "sample", "new_project_preview", "new_project_create",
-           "summary", "set_units", "regenerate"}
+           "summary", "set_units", "regenerate", "loads_form", "loads_apply"}
 
 
 def call(name: str, args_json: str = "{}") -> str:
