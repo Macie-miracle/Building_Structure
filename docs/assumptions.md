@@ -51,6 +51,25 @@ on the assumptions below. Each one can be changed. Please answer the open questi
 22. Soil profiles between boreholes are interpolated by inverse-distance weighting of layer interfaces when boreholes log
     the same layer sequence. Otherwise the nearest borehole is used and the location should be reviewed.
 
+### Analysis and detailing (3D diagrams and 2D Detail)
+23. Analysis is simplified: 45° yield-line load sharing from slabs to beams, continuous beams on pinned
+    supports (slope-deflection), gross-section stiffness, column axial loads accumulated top-down,
+    wind by the portal method, and superposition for combinations. Torsion and frame action under
+    gravity are not computed. Loads on the lowest level are taken by the ground.
+24. Beam design uses the support-centreline moments and shear at the support (conservative). Top
+    support bars run 0.25 × clear span (or the anchorage length) past the face; two hanger bars lap
+    with them. Links: closer spacing over max(0.25 × clear span, 2h) at each end.
+25. Columns are treated as braced with an effective length of 0.85 × storey height. Slender columns
+    get the code's additional moment (BS 8110 3.8.3 with K = 1, EC2 nominal curvature with Kr = Kφ = 1,
+    ACI moment magnification with βdns = 0.6). Axial design uses BS 8110 Eq 38, EC2 fcd·Ac + fyd·As or
+    ACI 22.4.2.1, plus face steel for the moment beyond the minimum eccentricity.
+26. Slab panels use the simply supported two-way coefficients of BS 8110 3.5.3.3 (one-way when
+    ly/lx > 2) for every code, which is conservative for continuous panels. Top edge bars are nominal.
+27. Pad footings: bending at the column face, beam shear at d from the face and punching at 1.5d (BS),
+    2d (EC2) or d/2 (ACI). The bearing pressure is reported for the user to compare with the soil.
+28. Bars are scheduled with BS 8666:2005 shape codes for every design code. Bend radii follow BS 8666
+    Table 2 / EC2 8.3 (2d up to 16 mm, 3.5d from 20 mm) or ACI 25.3.
+
 ## Answers received (2026-11-29)
 
 1. **Codes:** BS codes are the priority. **BS 8110-1:1997 (Amd 3)** with **BS 8110 Table 2.1 / BS 6399-1** load

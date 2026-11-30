@@ -126,6 +126,7 @@ function goto(tab) {
   $$("main > section").forEach(s => s.classList.toggle("on", s.id === tab));
   if (tab === "model") draw();
   if (tab === "newproject") npUpdate();
+  if (tab === "detail2d" && current && !dtLast && $("#dtEl").value && Object.keys(current.data.load_cases || {}).length) renderDetail();
 }
 $$("#tabs button").forEach(b => b.onclick = () => goto(b.dataset.t));
 $$("[data-goto]").forEach(b => b.onclick = () => goto(b.dataset.goto));
@@ -364,6 +365,8 @@ function showProject() {
   $("#lvlFilter").innerHTML = '<option value="">all</option>' + p.geometry.levels.map(l => `<option value="${l.z}">${esc(l.name)}</option>`).join("");
   refreshList();
   loadForm();
+  frameForm();
+  diagData = null; detailList();
   if ($("#model").classList.contains("on")) draw();
 }
 function renderCombos() {
@@ -434,12 +437,12 @@ $("#dGo").onclick = () => { try { traceCards(api("detailing", { code: $("#dCode"
 
 // ---------------------------------------------------------------- 3D view
 const COLORS = { column: 0x4f8fd6, beam: 0x8fb8e3, slab: 0xb8c4d0, wall: 0xc9a46a, retaining_wall: 0xa8794a, footing: 0x7d8a99, pile_cap: 0x7d8a99, pile: 0x5b6776, raft: 0x7d8a99, water_tank: 0x3fb7c9, stair: 0xd09b5b };
-let THREE, Orbit, renderer, scene, camera, controls, built = false, meshes = [];
+let THREE, Orbit, renderer, scene, camera, controls, built = false, meshes = [], diagGroup = null, diagData = null, selectedId = null;
 async function initThree() {
   if (THREE) return true;
   try { THREE = await import("three"); Orbit = (await import("./vendor/OrbitControls.js")).OrbitControls; }
   catch (e) { $("#view").innerHTML = '<div style="color:#fff;padding:20px">The 3D view could not start: ' + esc(e.message) + '</div>'; return false; }
-  renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setPixelRatio(devicePixelRatio);
+  renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.setPixelRatio(devicePixelRatio);
   $("#view").prepend(renderer.domElement);
   scene = new THREE.Scene(); scene.background = new THREE.Color(0x0f1720);
   camera = new THREE.PerspectiveCamera(45, 1, 0.1, 5000); camera.up.set(0, 0, 1);
@@ -447,29 +450,59 @@ async function initThree() {
   scene.add(new THREE.HemisphereLight(0xffffff, 0x334455, 1.1));
   const d = new THREE.DirectionalLight(0xffffff, 1.2); d.position.set(50, -80, 120); scene.add(d);
   new ResizeObserver(resize).observe($("#view"));
+  // click to select an element (for 2D Detail)
+  let down = null;
+  renderer.domElement.addEventListener("pointerdown", e => down = [e.clientX, e.clientY]);
+  renderer.domElement.addEventListener("pointerup", e => {
+    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) return;
+    const r = renderer.domElement.getBoundingClientRect();
+    const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), camera);
+    const hit = ray.intersectObjects(meshes.filter(m => m.visible && m.userData.id), true)[0];
+    let o = hit && hit.object; while (o && !o.userData.id) o = o.parent;
+    selectElement(o ? o.userData.id : null);
+  });
   (function loop() { requestAnimationFrame(loop); controls.update(); renderer.render(scene, camera); })();
   return true;
 }
 function resize() { const r = $("#view").getBoundingClientRect(); if (!r.width) return; renderer.setSize(r.width, r.height); camera.aspect = r.width / r.height; camera.updateProjectionMatrix(); }
-const mat = (kind, extra = {}) => new THREE.MeshStandardMaterial({ color: COLORS[kind] ?? 0xaaaaaa, roughness: .8, ...extra });
+function mat(kind, extra = {}) {
+  const mode = $("#viewMode").value;
+  const base = { color: COLORS[kind] ?? 0xaaaaaa, roughness: .8, ...extra };
+  if (mode === "transparent") Object.assign(base, { transparent: true, opacity: kind === "slab" ? .18 : .35, depthWrite: false });
+  else if (mode === "solid" && ghosted()) Object.assign(base, { transparent: true, opacity: kind === "slab" ? .22 : .5, depthWrite: false });
+  if (mode === "wire") base.wireframe = true;
+  return new THREE.MeshStandardMaterial(base);
+}
 function prism(outline, z0, h, m) { const s = new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y))); const mesh = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false }), m); mesh.position.z = z0; return mesh; }
 function segment(a, b, w, d, m) { const len = Math.hypot(b[0] - a[0], b[1] - a[1]); const mesh = new THREE.Mesh(new THREE.BoxGeometry(len, w, d), m); mesh.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); mesh.rotation.z = Math.atan2(b[1] - a[1], b[0] - a[0]); return mesh; }
-function addLine(pts, color) { const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(...p))), new THREE.LineBasicMaterial({ color })); scene.add(ln); meshes.push(ln); return ln; }
+function addLine(pts, color, group = null) { const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(...p))), new THREE.LineBasicMaterial({ color })); (group || scene).add(ln); if (!group) meshes.push(ln); return ln; }
+function centreLine(e) {
+  if (e.shape === "box" || e.shape === "cylinder") { const c = e.center, h = e.size[2] / 2; return [[c[0], c[1], c[2] - h], [c[0], c[1], c[2] + h]]; }
+  if (e.shape === "segment" || e.shape === "ramp") return [e.a, e.b];
+  if (e.shape === "prism") return [...e.outline.map(p => [p[0], p[1], e.top]), [e.outline[0][0], e.outline[0][1], e.top]];
+  if (e.shape === "tank") return [...e.outline.map(p => [p[0], p[1], e.bottom]), [e.outline[0][0], e.outline[0][1], e.bottom]];
+  return null;
+}
 function build() {
   meshes.forEach(m => scene.remove(m)); meshes = [];
-  const g = current.summary.geometry;
+  const g = current.summary.geometry, mode = $("#viewMode").value;
   for (const e of g.elements) {
-    let m; const mt = mat(e.kind);
-    if (e.shape === "box") { m = new THREE.Mesh(new THREE.BoxGeometry(...e.size), mt); m.position.set(...e.center); m.rotation.z = (e.rotation || 0) * Math.PI / 180; }
-    else if (e.shape === "cylinder") { m = new THREE.Mesh(new THREE.CylinderGeometry(e.radius, e.radius, e.size[2], 20), mt); m.rotation.x = Math.PI / 2; m.position.set(...e.center); }
-    else if (e.shape === "segment" || e.shape === "ramp") m = segment(e.a, e.b, e.width, e.depth, mt);
-    else if (e.shape === "prism") m = prism(e.outline, e.top - e.thickness, e.thickness, mt);
-    else if (e.shape === "tank") {
-      m = new THREE.Group(); m.add(prism(e.outline, e.bottom - e.base, e.base, mat("water_tank")));
-      for (let i = 0; i < e.outline.length; i++) { const a = e.outline[i], b = e.outline[(i + 1) % e.outline.length]; m.add(segment([...a, (e.bottom + e.top) / 2], [...b, (e.bottom + e.top) / 2], e.wall, e.top - e.bottom, mat("wall"))); }
-      m.add(prism(e.outline, e.bottom, e.water, new THREE.MeshStandardMaterial({ color: 0x3fb7c9, transparent: true, opacity: .45 })));
-    } else continue;
-    m.userData = { kind: e.kind, z: e.center ? e.center[2] : (e.a ? e.a[2] : e.top ?? e.bottom) };
+    let m;
+    if (mode === "line") { const pts = centreLine(e); if (!pts) continue; m = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(...p))), new THREE.LineBasicMaterial({ color: COLORS[e.kind] ?? 0xaaaaaa })); }
+    else {
+      const mt = mat(e.kind);
+      if (e.shape === "box") { m = new THREE.Mesh(new THREE.BoxGeometry(...e.size), mt); m.position.set(...e.center); m.rotation.z = (e.rotation || 0) * Math.PI / 180; }
+      else if (e.shape === "cylinder") { m = new THREE.Mesh(new THREE.CylinderGeometry(e.radius, e.radius, e.size[2], 20), mt); m.rotation.x = Math.PI / 2; m.position.set(...e.center); }
+      else if (e.shape === "segment" || e.shape === "ramp") m = segment(e.a, e.b, e.width, e.depth, mt);
+      else if (e.shape === "prism") m = prism(e.outline, e.top - e.thickness, e.thickness, mt);
+      else if (e.shape === "tank") {
+        m = new THREE.Group(); m.add(prism(e.outline, e.bottom - e.base, e.base, mat("water_tank")));
+        for (let i = 0; i < e.outline.length; i++) { const a = e.outline[i], b = e.outline[(i + 1) % e.outline.length]; m.add(segment([...a, (e.bottom + e.top) / 2], [...b, (e.bottom + e.top) / 2], e.wall, e.top - e.bottom, mat("wall"))); }
+        m.add(prism(e.outline, e.bottom, e.water, new THREE.MeshStandardMaterial({ color: 0x3fb7c9, transparent: true, opacity: .45 })));
+      } else continue;
+      if (mode === "solid" && m.isMesh) { const edges = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry), new THREE.LineBasicMaterial({ color: 0x1b2a3a, transparent: true, opacity: .35 })); m.add(edges); }
+    }
+    m.userData = { kind: e.kind, id: e.id, z: e.center ? e.center[2] : (e.a ? e.a[2] : e.top ?? e.bottom) };
     scene.add(m); meshes.push(m);
   }
   for (const l of g.grid) addLine([[l.a[0], l.a[1], 0], [l.b[0], l.b[1], 0]], 0x50657a);
@@ -480,8 +513,9 @@ function build() {
     for (const l of g.grid) for (const lv of [g.levels[0], g.levels[g.levels.length - 1]]) addLine([[l.a[0], l.a[1], lv.z], [l.b[0], l.b[1], lv.z]], 0x50657a);
   }
   const kinds = [...new Set(g.elements.map(e => e.kind))];
-  $("#legend").innerHTML = kinds.length ? kinds.map(k => `<span class="pill"><span style="color:#${(COLORS[k] ?? 0xaaaaaa).toString(16).padStart(6, "0")}">■</span> ${esc(k.replace("_", " "))}</span>`).join("") : '<span class="muted small">Grid and levels only – no elements placed yet.</span>';
-  resetView(); built = true; filter();
+  $("#legend").innerHTML = kinds.length ? kinds.map(k => `<span class="pill"><span style="color:#${(COLORS[k] ?? 0xaaaaaa).toString(16).padStart(6, "0")}">■</span> ${esc(k.replace("_", " "))}</span>`).join("") : '<span class="muted small">Grid and levels only – no elements yet. Use <b>Generate frame</b> on the Workspace tab, or open a sample building.</span>';
+  if (!built) resetView();
+  built = true; filter(); highlight(); drawDiagram();
 }
 function resetView() {
   const g = current.summary.geometry; let [cx, cy] = g.center; let ext = g.extent;
@@ -489,9 +523,213 @@ function resetView() {
   const top = Math.max(...g.levels.map(l => l.z), 3); const r = Math.max(ext, top) * 1.6;
   controls.target.set(cx, cy, top / 3); camera.position.set(cx + r * 0.8, cy - r, top / 3 + r * 0.7); controls.update();
 }
-function filter() { const zmax = parseFloat($("#lvlFilter").value); meshes.forEach(m => { if (m.userData.kind) m.visible = isNaN(zmax) || m.userData.z <= zmax + 0.01; }); }
+function filter() {
+  const zmax = parseFloat($("#lvlFilter").value);
+  meshes.forEach(m => { if (m.userData.kind) m.visible = isNaN(zmax) || m.userData.z <= zmax + 0.01; });
+  if (diagGroup) diagGroup.children.forEach(o => { if (o.userData.z !== undefined) o.visible = isNaN(zmax) || o.userData.z <= zmax + 0.01; });
+}
+function highlight() {
+  meshes.forEach(m => {
+    if (!m.userData.id || !m.material || !m.material.emissive) return;
+    m.material.emissive.setHex(m.userData.id === selectedId ? 0xff8800 : 0x000000);
+    m.material.emissiveIntensity = m.userData.id === selectedId ? .6 : 0;
+  });
+}
+function selectElement(id) {
+  selectedId = id; highlight();
+  if (id && $("#dtEl").querySelector(`option[value="${CSS.escape(id)}"]`)) { $("#dtEl").value = id; $("#diagInfo").textContent = `Selected ${$("#dtEl").selectedOptions[0].textContent}. Open the 2D Detail tab to see its reinforcement.`; dtLast = null; }
+}
+
+// -- diagrams --------------------------------------------------------------------
+function textSprite(text, color = "#ffffff", size = 0.35) {
+  const c = document.createElement("canvas"), ctx = c.getContext("2d"); const fs = 48;
+  ctx.font = `600 ${fs}px system-ui, sans-serif`; const w = Math.ceil(ctx.measureText(text).width) + 16;
+  c.width = w; c.height = fs + 16; ctx.font = `600 ${fs}px system-ui, sans-serif`;
+  ctx.fillStyle = "rgba(15,23,32,.75)"; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.fillStyle = color; ctx.textBaseline = "middle"; ctx.fillText(text, 8, c.height / 2);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
+  sp.scale.set(size * c.width / c.height, size, 1); sp.renderOrder = 10; return sp;
+}
+const fmtK = (v, unit, dp = 1) => `${(v / 1000).toFixed(dp)} ${unit}`;
+function ribbon(a, b, vals, dir, scale, color, group, z) {
+  // filled diagram in the plane through a–b spanned by dir
+  const n = vals.length, pts = [], geo = new THREE.BufferGeometry(), pos = [];
+  for (let i = 0; i < n; i++) { const t = i / (n - 1); const p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; pts.push([p, [p[0] + dir[0] * vals[i] * scale, p[1] + dir[1] * vals[i] * scale, p[2] + dir[2] * vals[i] * scale]]); }
+  for (let i = 0; i < n - 1; i++) { const [p0, q0] = pts[i], [p1, q1] = pts[i + 1]; pos.push(...p0, ...q0, ...q1, ...p0, ...q1, ...p1); }
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .45, side: THREE.DoubleSide, depthWrite: false }));
+  mesh.userData.z = z; group.add(mesh);
+  const ln = addLine(pts.map(p => p[1]), color, group); ln.userData.z = z;
+  return pts;
+}
+function arrow(from, dir, len, color, group, z) {
+  const v = new THREE.Vector3(...dir).normalize();
+  const h = new THREE.ArrowHelper(v, new THREE.Vector3(...from), len, color, Math.min(len * .3, .5), Math.min(len * .18, .3));
+  h.userData.z = z; group.add(h); return h;
+}
+function label(text, at, color, group, z) { if (!$("#diagValues").checked) return; const s = textSprite(text, color); s.position.set(...at); s.userData.z = z; group.add(s); }
+function loadDiagrams(result) {
+  if (!current || !pyCall) return;
+  try { diagData = api("diagrams", { project: current.data, result: result || null }); }
+  catch (e) { diagData = null; $("#diagInfo").textContent = e.message; return; }
+  const sel = $("#diagResult"); const cur = diagData.result;
+  sel.innerHTML = (diagData.cases.length ? `<optgroup label="Load cases">${diagData.cases.map(n => `<option>${esc(n)}</option>`).join("")}</optgroup>` : "") +
+    (diagData.combinations.length ? `<optgroup label="Combinations">${diagData.combinations.map(n => `<option>${esc(n)}</option>`).join("")}</optgroup>` : "");
+  if (cur) sel.value = cur;
+}
+function drawDiagram() {
+  if (!scene) return;
+  if (diagGroup) scene.remove(diagGroup);
+  diagGroup = new THREE.Group(); scene.add(diagGroup);
+  const kind = $("#diagKind").value;
+  if (!kind) { $("#diagInfo").textContent = ""; return; }
+  if (!diagData || diagData.result !== $("#diagResult").value) loadDiagrams($("#diagResult").value);
+  const D = diagData;
+  if (!D || !D.result) { $("#diagInfo").textContent = "No loads yet: apply loads on the Loads & combinations tab."; return; }
+  const ext = current.summary.geometry.extent || 10, k = +$("#diagScale").value, mx = D.max;
+  const sc = (m) => m ? k * ext * 0.06 / m : 0;
+  let info = `${D.result}: ${D.describe}`;
+  const up = [0, 0, 1];
+  if (kind === "M" || kind === "V" || kind === "d") {
+    const m = kind === "M" ? mx.M : kind === "V" ? mx.V : mx.d, s = sc(m);
+    for (const b of D.beams) {
+      const vals = b[kind]; if (!vals) continue;
+      const sign = kind === "V" ? 1 : -1; // moments and deflection drawn on the tension / deflected side
+      const pts = ribbon(b.a, b.b, vals.map(v => sign * v), up, s, kind === "M" ? 0xff6b6b : kind === "V" ? 0x5bd17a : 0xd77bff, diagGroup, b.a[2]);
+      let i = 0; vals.forEach((v, j) => { if (Math.abs(v) > Math.abs(vals[i])) i = j; });
+      if (Math.abs(vals[i]) > m * 0.25) label(kind === "d" ? `${(vals[i] * 1000).toFixed(1)} mm` : fmtK(vals[i], kind === "M" ? "kNm" : "kN"), pts[i][1], "#ffffff", diagGroup, b.a[2]);
+    }
+    if (kind !== "d") {  // column bending / shear from lateral loads
+      const mc = kind === "M" ? mx.Mc : mx.Vc, s2 = sc(mc);
+      for (const c of D.columns) {
+        if (!c.Mx) continue;
+        const dir = Math.abs(c.Vx) >= Math.abs(c.Vy) ? [1, 0, 0] : [0, 1, 0];
+        const vals = kind === "M" ? (dir[0] ? c.My : c.Mx) : [dir[0] ? c.Vx : c.Vy, dir[0] ? c.Vx : c.Vy];
+        if (!vals.some(v => Math.abs(v) > 1)) continue;
+        ribbon(c.a, c.b, vals, dir, s2, kind === "M" ? 0xffa94d : 0x5bd17a, diagGroup, c.b[2]);
+      }
+    }
+    info += kind === "M" ? ` · max beam M ${fmtK(mx.M, "kNm")}` + (mx.Mc ? ` · max column M ${fmtK(mx.Mc, "kNm")}` : "") :
+      kind === "V" ? ` · max beam V ${fmtK(mx.V, "kN")}` : ` · max deflection ${(mx.d * 1000).toFixed(2)} mm (elastic, gross section)`;
+  } else if (kind === "N") {
+    const s = sc(mx.N);
+    for (const c of D.columns) {
+      if (!c.N) continue;
+      ribbon(c.a, c.b, c.N, [1, 0, 0], s, c.N[0] >= 0 ? 0x4dabf7 : 0xff6b6b, diagGroup, c.b[2]);
+      if (Math.abs(c.N[0]) > mx.N * 0.3) label(fmtK(c.N[0], "kN", 0), [c.a[0] + c.N[0] * s, c.a[1], (c.a[2] + c.b[2]) / 2], c.N[0] >= 0 ? "#9fd0ff" : "#ffb3b3", diagGroup, c.b[2]);
+    }
+    info += ` · max axial ${fmtK(mx.N, "kN", 0)} (blue compression, red tension)`;
+  } else if (kind === "R") {
+    for (const r of D.reactions) {
+      const [fx, fy, fz] = r.F;
+      if (Math.abs(fz) > 1) { const L = 0.5 + 2.5 * k * Math.abs(fz) / (mx.R || 1); arrow([r.pos[0], r.pos[1], r.pos[2] - L - 0.1], [0, 0, Math.sign(fz) || 1], L, 0x4dabf7, diagGroup, r.pos[2]); label(fmtK(fz, "kN", 0), [r.pos[0], r.pos[1], r.pos[2] - L - 0.5], "#9fd0ff", diagGroup, r.pos[2]); }
+      if (Math.abs(fx) > 1 || Math.abs(fy) > 1) { const L = 0.4 + 1.5 * k * Math.hypot(fx, fy) / (mx.Rh || 1); arrow([r.pos[0], r.pos[1], r.pos[2]], [fx, fy, 0], L, 0xffd43b, diagGroup, r.pos[2]); }
+    }
+    const s = D.sum_reactions;
+    info += ` · ΣFz = ${fmtK(s[2], "kN", 0)}` + (Math.abs(s[0]) + Math.abs(s[1]) > 1 ? `, ΣFx = ${fmtK(s[0], "kN")}, ΣFy = ${fmtK(s[1], "kN")}` : "");
+  } else if (kind === "loads") {
+    for (const al of D.area_loads) {
+      const o = al.outline, n = 3;
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+        const u = (i + .5) / n, v = (j + .5) / n;
+        const x = o[0][0] + (o[1][0] - o[0][0]) * u + (o[3][0] - o[0][0]) * v, y = o[0][1] + (o[1][1] - o[0][1]) * u + (o[3][1] - o[0][1]) * v;
+        const L = 0.3 + 0.9 * k * al.q / (mx.q || 1); arrow([x, y, al.z + L + 0.05], [0, 0, -1], L, 0xff922b, diagGroup, al.z);
+      }
+      const cx = (o[0][0] + o[2][0]) / 2, cy = (o[0][1] + o[2][1]) / 2;
+      label(`${(al.q / 1000).toFixed(2)} kN/m²`, [cx, cy, al.z + 1.6 * k], "#ffd8a8", diagGroup, al.z);
+    }
+    for (const pl of D.point_loads) { const F = pl.F, m = Math.hypot(...F); if (m < 1) continue; const L = 0.6 + 2 * k * m / (mx.P || 1); arrow([pl.pos[0] - F[0] / m * L, pl.pos[1] - F[1] / m * L, pl.pos[2] - F[2] / m * L], F, L, 0xffd43b, diagGroup, pl.pos[2]); label(fmtK(m, "kN"), [pl.pos[0] - F[0] / m * L, pl.pos[1] - F[1] / m * L, pl.pos[2] + .4], "#fff3bf", diagGroup, pl.pos[2]); }
+    info += ` · ${D.area_loads.length} loaded slab panels` + (D.point_loads.length ? `, ${D.point_loads.length} point loads` : "") + ` · beam UDL from slabs up to ${fmtK(mx.w, "kN/m")}`;
+  } else if (kind === "T") {
+    info = "Torsion is not computed by the simplified frame analysis (it is zero for gravity loads on this regular grid). The FEM solver of the next phase will report it.";
+  }
+  $("#diagInfo").textContent = info;
+  filter();
+}
 $("#lvlFilter").onchange = filter; $("#resetView").onclick = () => current && built && resetView();
-async function draw() { if (!current) return; if (!(await initThree())) return; resize(); if (!built) build(); }
+$("#viewMode").onchange = () => { if (current && THREE) build(); };
+// solid elements are faded while a force diagram is shown, so the diagram inside them stays visible
+const ghosted = () => ["N", "V", "M", "d", "T"].includes($("#diagKind").value);
+let wasGhost = false;
+$("#diagKind").onchange = () => { if (THREE && current && $("#viewMode").value === "solid" && ghosted() !== wasGhost) build(); else drawDiagram(); wasGhost = ghosted(); }; $("#diagScale").oninput = drawDiagram; $("#diagValues").onchange = drawDiagram;
+$("#diagResult").onchange = () => { loadDiagrams($("#diagResult").value); drawDiagram(); };
+async function draw() { if (!current) return; if (!(await initThree())) return; resize(); if (!built) { diagData = null; build(); } }
+
+// ---------------------------------------------------------------- frame generator
+let fgForm = null;
+const fgIn = { column_b: "#fgCb", column_h: "#fgCh", beam_b: "#fgBb", beam_h: "#fgBh", slab_t: "#fgSt", footing_size: "#fgFs", footing_t: "#fgFt", footing_depth: "#fgFd" };
+function frameForm() {
+  if (!current || !pyCall) return;
+  try { fgForm = api("frame_form", { project: current.data }); } catch (e) { $("#fgStatus").textContent = e.message; return; }
+  for (const [k, s] of Object.entries(fgIn)) $(s).value = fgForm[k];
+  for (const [k, s] of [["concrete", "#fgConc"], ["rebar", "#fgRebar"], ["exposure", "#fgExpo"]]) $(s).innerHTML = fgForm.options[k].map(o => `<option ${o === fgForm[k] ? "selected" : ""}>${esc(o)}</option>`).join("");
+  $("#fgGb").checked = !!fgForm.ground_beams;
+  $("#fgGo").disabled = false; $("#fgGo").textContent = fgForm.existing ? "Regenerate frame" : "Generate frame";
+  $("#fgStatus").textContent = fgForm.existing ? `${fgForm.existing} generated elements in the model.` : ""; $("#fgStatus").className = "small muted";
+}
+$("#fgGo").onclick = () => {
+  const props = { concrete: $("#fgConc").value, rebar: $("#fgRebar").value, exposure: $("#fgExpo").value, ground_beams: $("#fgGb").checked };
+  for (const [k, s] of Object.entries(fgIn)) props[k] = $(s).value.trim();
+  let r; try { r = api("frame_generate", { project: current.data, props }); } catch (e) { $("#fgStatus").textContent = e.message.replace(/^ValueError: /, ""); $("#fgStatus").className = "small bad"; return; }
+  replaceData(r.project);
+  const c = r.count; $("#fgStatus").textContent = `Generated ${c.column} columns, ${c.beam} beams, ${c.slab} slabs and ${c.footing} footings. See the 3D model tab; click Save to keep them.`; $("#fgStatus").className = "small ok";
+};
+
+// ---------------------------------------------------------------- 2D detail
+let dtLast = null; // {id, svg, design}
+const KIND_LABEL = { beam: "Beams", column: "Columns", slab: "Slabs", footing: "Footings" };
+function detailList() {
+  const sel = $("#dtEl"); if (!sel) return;
+  dtLast = null;
+  $("#sheet").innerHTML = '<p class="muted" style="padding:20px">Choose an element and press <b>Design and detail</b>.</p>'; $("#dtNotes").innerHTML = "";
+  if (!current || !pyCall) return;
+  let els = [];
+  try { els = api("detail_elements", { project: current.data }); } catch (e) { $("#dtInfo").textContent = e.message; return; }
+  const keep = sel.value;
+  const groups = {};
+  els.forEach(e => (groups[e.kind] = groups[e.kind] || []).push(e));
+  sel.innerHTML = Object.keys(KIND_LABEL).filter(k => groups[k]).map(k => `<optgroup label="${KIND_LABEL[k]}">${groups[k].map(e => `<option value="${esc(e.id)}">${esc(e.mark)}${e.level ? " – " + esc(e.level) : ""}</option>`).join("")}</optgroup>`).join("");
+  if (keep && els.some(e => e.id === keep)) sel.value = keep;
+  const n = els.length, hasLoads = Object.keys(current.data.load_cases || {}).length > 0;
+  $("#dtDesign").disabled = !n;
+  $("#dtInfo").innerHTML = !n ? 'No beams, columns, slabs or footings yet. Use <b>Generate frame</b> on the Workspace tab, or open a sample building on the Projects tab.'
+    : !hasLoads ? 'Apply loads on the <b>Loads</b> tab first; the reinforcement is designed from the analysis results.'
+    : `${n} elements can be detailed. Pick one (or click it in the 3D model) and press <b>Design and detail</b>.`;
+  if (!n) $("#sheet").innerHTML = '<p class="muted" style="padding:20px">Nothing to detail yet.</p>';
+}
+function fmtNum(v) { if (v === null || v === undefined) return "∞"; const a = Math.abs(v); return a >= 100 ? v.toFixed(0) : a >= 10 ? v.toFixed(1) : v.toFixed(2); }
+function renderDetail() {
+  const id = $("#dtEl").value; if (!id || !current) return;
+  $("#dtInfo").textContent = "Designing and drawing…"; $("#dtInfo").className = "small muted";
+  setTimeout(() => {
+    let r;
+    try { r = api("detail", { project: current.data, element: id }); }
+    catch (e) { dtLast = null; $("#dtInfo").textContent = e.message.replace(/^ValueError: /, ""); $("#dtInfo").className = "small bad"; $("#sheet").innerHTML = ""; $("#dtNotes").innerHTML = ""; return; }
+    dtLast = { id, svg: r.svg, design: r.design };
+    const d = r.design, fails = d.checks.filter(c => !c.ok);
+    $("#sheet").innerHTML = r.svg;
+    $("#dtInfo").innerHTML = `<b>${esc(d.kind[0].toUpperCase() + d.kind.slice(1))} ${esc(d.mark)}</b> designed to ${esc(d.code_label)}: ` +
+      (fails.length ? `<span class="bad">${fails.length} check${fails.length > 1 ? "s" : ""} failed (${fails.map(c => esc(c.name)).join("; ")})</span>` : '<span class="ok">all checks pass</span>') +
+      `. Steel ${d.totals.reduce((s, t) => s + t.mass, 0).toFixed(1)} kg.`;
+    $("#dtInfo").className = "small";
+    const rows = d.checks.map(c => `<tr><td>${esc(c.name)}</td><td>${fmtNum(c.demand)} ${esc(c.op)} ${fmtNum(c.capacity)} ${esc(c.unit)}</td><td>${c.util === null ? "–" : c.util.toFixed(2)}</td><td class="${c.ok ? "ok" : "bad"}">${c.ok ? "OK" : "FAIL"}</td><td class="muted">${esc(c.clause)}</td></tr>`).join("");
+    $("#dtNotes").innerHTML = `<div class="card"><h2>Design calculation (${esc(d.code_label)})</h2><pre class="trace">${esc(d.trace.join("\n"))}</pre>` +
+      (d.warnings.length ? `<p class="warn small">${d.warnings.map(esc).join("<br>")}</p>` : "") + `</div>` +
+      `<div class="card"><h2>Design checks</h2><table><tr><th>Check</th><th>Demand vs capacity</th><th>η</th><th></th><th>Clause</th></tr>${rows}</table></div>`;
+  }, 30);
+}
+function download(name, text, type) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$("#dtDesign").onclick = renderDetail;
+$("#dtEl").onchange = () => { if (dtLast) renderDetail(); };
+$("#dtPrint").onclick = () => { if (!dtLast) renderDetail(); setTimeout(() => window.print(), dtLast ? 0 : 400); };
+$("#dtSvg").onclick = () => { if (!dtLast) return renderDetail(); download(`${dtLast.design.kind}-${dtLast.design.mark}.svg`, dtLast.svg, "image/svg+xml"); };
+$("#dtDxf").onclick = () => {
+  if (!dtLast) return renderDetail();
+  try { const r = api("detail_dxf", { project: current.data, element: dtLast.id }); download(r.name, r.dxf, "application/dxf"); }
+  catch (e) { $("#dtInfo").textContent = e.message; $("#dtInfo").className = "small bad"; }
+};
 
 // ---------------------------------------------------------------- boot
 window.addEventListener("beforeunload", e => { if (current && current.dirty) { e.preventDefault(); e.returnValue = ""; } });

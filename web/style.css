@@ -80,3 +80,13 @@ table.ld-levels { margin-top:12px; }
 table.ld-levels td { padding:3px 6px; vertical-align:middle; }
 table.ld-levels input { width:90px; }
 .sec-h { font-size:15px; margin:18px 0 10px; }
+.v3-ctl label { min-width:120px; }
+.v3-ctl input[type=range] { width:120px; padding:0; }
+.sheet { background:#fff; color:#000; border:1px solid var(--line); border-radius:6px; overflow:auto; }
+.sheet svg { display:block; width:100%; height:auto; background:#fff; }
+@media print {
+  header, nav, #loading, footer, main > section:not(#detail2d), #detail2d .v3-ctl, #dtInfo, #dtNotes { display:none !important; }
+  body, main, .card, .sheet { background:#fff !important; border:0 !important; padding:0 !important; margin:0 !important; max-width:none !important; }
+  #detail2d { display:block !important; }
+  @page { size: A3 landscape; margin: 8mm; }
+}
