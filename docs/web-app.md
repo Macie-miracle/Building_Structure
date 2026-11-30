@@ -132,6 +132,52 @@ A failed check shows in red on the page and as CHECK FAILED in the title block.
 AutoCAD R12 DXF in sheet millimetres with layers (CONC, REBAR, LINK, DIM, TEXT, …), and **Download SVG**
 saves the drawing as a vector image.
 
+## Piles tab
+
+Designs a pile group and an RC pile cap for one column at the lowest level, and draws an A1 sheet.
+
+1. **Column, Foundation ID and standards.** Pick the column and give the foundation an ID (PF1, PF2,
+   …). Typing an existing ID reloads its saved revision. Choose the standard for geotechnical
+   resistance (BS 8004:1986 global factor, BS 8004:2015 / UK National Annex, EN 1997-1, AASHTO LRFD,
+   or Other / Custom), structural pile design and cap design from the searchable lists. Edition, part,
+   national annex and amendments are recorded on the drawing and the calculation note. A custom
+   standard runs the nearest built-in method and is marked for manual verification.
+2. **Soil profile.** Edit the layer table (name, type, thickness, γ, γsat, cu, φ′, SPT N, rock qu,
+   negative skin friction). Add, split, reorder or delete layers; the section beside it redraws as you
+   type. Set ground level, groundwater depth and investigation depth. A blank cu or φ′ is estimated
+   from SPT N and flagged.
+3. **Pile and constraints.** Material, installation and shape are chosen separately. Only the
+   dimensions for the chosen shape are shown: circular (D), square (side), rectangular (w, d,
+   orientation), hollow / spun (OD, wall, toe) or steel / custom (catalogue or your own properties).
+   List the sizes to try, then the length range, number of piles, cap footprint, settlement and
+   lateral deflection limits, spacing, edge distance, cap level, materials, covers, embedment and
+   permitted bar sizes.
+4. **Loads.** The combinations come from the frame analysis (all forces in a combination act
+   together, at the cap top). Add extra N, H, M or torsion to any combination, or your own ULS
+   (factored) or SLS (service) rows. When the model has no SLS combinations, service combinations
+   are derived from the ULS ones with all factors set to 1.0.
+5. **Layout.** Automatic compares 1 to 16 piles for each size and picks the lowest concrete volume
+   that passes. Manual uses your count, rows, spacing and rotation, or exact x, y positions.
+
+**Design piles and cap** shows the status (PASS, FAIL or INCOMPLETE), the comparison table (pick a row
+to use that option), the pile-head reactions for every combination, all checks, the A1 sheet and the
+calculation note (design basis, soil, combinations, single-pile resistance, group reactions, pile
+and cap checks, reinforcement, connection, then missing inputs and items to verify). Changing any
+input after a design shows **Recalculation required** and greys the sheet until you design again.
+
+**Save revision and add to model** stores the inputs as a numbered revision in the project, replaces
+the pad footing under that column with the cap and piles, and starts the column at the cap top.
+Save the project afterwards. The 3D model shows the piles; **Show piles** hides them in 3D only
+(drawings and quantities are not affected), and piles that do not reach a cap are shown in red.
+
+The A1 sheet holds the setting-out plan (grids, pile IDs, spacing, edge and overall dimensions,
+section cuts), section A-A through a pile row with soil layers, groundwater and the cap, cut-off and
+toe levels, the cap reinforcement plan and section B-B with the pile heads, one cage detail per group
+of identical piles (longitudinal view with tie zones, laps and cross-sections at the head and in the
+shaft, listing the piles it applies to), the enlarged pile-to-cap connection, the pile schedule and
+the bar bending schedule. Bar marks are the same on the drawings and in the schedule. Print it on
+A1 landscape, or download DXF or SVG.
+
 ## Hosting on GitHub Pages
 
 The site is static. `.github/workflows/pages.yml` tests, builds and publishes it on every push to `main`

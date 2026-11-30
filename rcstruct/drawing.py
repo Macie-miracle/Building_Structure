@@ -22,13 +22,15 @@ LAYERS = {  # name: (svg colour, stroke mm, DXF colour index)
     "CENTRE": ("#777", 0.13, 8), "REBAR": ("#c8102e", 0.5, 1), "TOPBAR": ("#c8102e", 0.4, 1),
     "LINK": ("#0047b3", 0.25, 5), "DIM": ("#333", 0.13, 3), "TEXT": ("#000", 0.1, 7),
     "FILL": ("#e6e6e6", 0.0, 9), "TABLE": ("#000", 0.18, 7), "CUT": ("#000", 0.35, 7),
+    "SOIL": ("#8a6d3b", 0.18, 32), "WATER": ("#1f6fd1", 0.3, 5),
 }
 SCALES = (5, 10, 15, 20, 25, 40, 50, 75, 100, 200)
 
 
 class Sheet:
-    def __init__(self):
+    def __init__(self, w: float = W, h: float = H, paper: str = "A3"):
         self.items: list[tuple] = []
+        self.w, self.h, self.paper = w, h, paper
 
     # -- primitives (sheet mm, y down) ---------------------------------------
     def line(self, x1, y1, x2, y2, layer="CONC", dash=None, w=None):
@@ -128,6 +130,7 @@ class Sheet:
 
     # -- output ------------------------------------------------------------------
     def svg(self) -> str:
+        W, H = self.w, self.h
         out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W:g} {H:g}" width="{W:g}mm" height="{H:g}mm" '
                f'font-family="Arial, Helvetica, sans-serif" stroke-linecap="round" stroke-linejoin="round">',
                f'<rect x="0" y="0" width="{W:g}" height="{H:g}" fill="#fff"/>']
@@ -158,6 +161,7 @@ class Sheet:
         return "\n".join(out)
 
     def dxf(self) -> str:
+        W, H = self.w, self.h
         def T(s):
             rep = {"Ø": "%%c", "°": "%%d", "±": "%%p", "×": "x", "≥": ">=", "≤": "<=", "·": ".", "–": "-",
                    "—": "-", "√": "sqrt", "²": "2", "³": "3", "′": "'", "→": "->", "η": "eta", "φ": "phi",
@@ -248,12 +252,15 @@ def bar_r(view: View, dia: float) -> float:
 
 
 def frame(sh: Sheet, d: dict, drawing_no: str, scales: list[int]):
+    W, H = sh.w, sh.h
     sh.rect(5, 5, W - 10, H - 10, "BORDER", lw=0.25)
     sh.rect(10, 10, W - 20, H - 20, "BORDER")
     # title block
-    x0, y0, x1, y1 = 250, 247, 410, 287
+    x0, y0 = W - 170, H - 50
+    x1, y1 = x0 + 160, y0 + 40
     sh.rect(x0, y0, x1 - x0, y1 - y0, "BORDER")
-    kind = {"beam": "Beam", "column": "Column", "slab": "Slab panel", "footing": "Pad footing"}[d["kind"]]
+    kind = {"beam": "Beam", "column": "Column", "slab": "Slab panel", "footing": "Pad footing",
+            "pile_cap": "Pile foundation"}.get(d["kind"], d["kind"])
     rows = [(y0, 9), (y0 + 9, 8), (y0 + 17, 8), (y0 + 25, 7.5), (y0 + 32.5, 7.5)]
     for yy, hh in rows[1:]:
         sh.line(x0, yy, x1, yy, "TABLE")
@@ -262,16 +269,16 @@ def frame(sh: Sheet, d: dict, drawing_no: str, scales: list[int]):
     if d.get("project_no"):
         sh.text(x1 - 2, y0 + 7.6, f"No. {d['project_no']}"[:20], 2.2, anchor="end")
     sh.text(x0 + 2, y0 + 11.4, "DRAWING TITLE", 1.6)
-    sh.text(x0 + 2, y0 + 15.6, f"{kind} {d['mark']} – reinforcement details", 3.0, bold=True)
+    sh.text(x0 + 2, y0 + 15.6, d.get("title") or f"{kind} {d['mark']} – reinforcement details", 3.0, bold=True)
     cells = [(x0, "CODE", d["code_label"]), (x0 + 55, "CONCRETE / STEEL", f"{d['concrete']} / {d['rebar']}"),
-             (x0 + 118, "STATUS", "Design OK" if d["status"] == "OK" else "CHECK FAILED")]
+             (x0 + 118, "STATUS", d.get("status_text") or ("Design OK" if d["status"] == "OK" else "CHECK FAILED"))]
     for i, (cx, lab, val) in enumerate(cells):
         if i:
             sh.line(cx, y0 + 17, cx, y0 + 25, "TABLE")
         sh.text(cx + 2, y0 + 19.6, lab, 1.6)
         sh.text(cx + 2, y0 + 23.4, val[:34], 2.3, bold=i == 2)
     sc = "As shown" if len(set(scales)) > 1 else (f"1:{scales[0]}" if scales else "–")
-    cells = [(x0, "DRAWING No.", drawing_no), (x0 + 50, "SCALE (A3)", sc),
+    cells = [(x0, "DRAWING No.", drawing_no), (x0 + 50, f"SCALE ({sh.paper})", sc),
              (x0 + 88, "DATE", _dt.date.today().isoformat()), (x0 + 128, "REV", "P1")]
     for i, (cx, lab, val) in enumerate(cells):
         if i:
@@ -322,7 +329,9 @@ def schedule_table(sh: Sheet, d: dict, x=165, y=150, w=245, h=92):
         ry = top + hh + rh * r_i
         if r_i:
             sh.line(x, ry, x + w, ry, "TABLE", w=0.1)
-        vals = [d["mark"] if r_i == 0 else "", r["mark"], r["type"], r["n_mbr"], r["n_each"], r["total"],
+        mem = r.get("member", d.get("mark", ""))
+        prev = rows[r_i - 1].get("member", d.get("mark", "")) if r_i else None
+        vals = [mem if mem != prev else "", r["mark"], r["type"], r["n_mbr"], r["n_each"], r["total"],
                 r["length"], r["shape"], r["A"], r["B"] or "", r["C"] or "", r["r"], f"{r['mass']:.1f}",
                 r["desc"] + (f" ({r['note']})" if r["note"] else "")]
         cx = x

@@ -33,10 +33,10 @@ SUPPORTED = ("beam", "column", "slab", "footing")
 class Ctx:
     """Code, materials, cover and bar tables for one element."""
 
-    def __init__(self, p, el):
+    def __init__(self, p, el, code: str | None = None):
         self.p, self.el = p, el
-        self.code = p.code_set.concrete
-        self.cc = p.concrete_code(el)
+        self.code = code or p.code_set.concrete
+        self.cc = p.registry.get(code) if code else p.concrete_code(el)
         lib = MaterialLibrary.for_code(self.cc)
         kind = el.kind
         dflt = {**p.defaults.get("*", {}), **p.defaults.get(kind, {})}

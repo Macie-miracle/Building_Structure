@@ -367,6 +367,7 @@ function showProject() {
   loadForm();
   frameForm();
   diagData = null; detailList();
+  pileInit();
   if ($("#model").classList.contains("on")) draw();
 }
 function renderCombos() {
@@ -490,7 +491,7 @@ function build() {
     let m;
     if (mode === "line") { const pts = centreLine(e); if (!pts) continue; m = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(...p))), new THREE.LineBasicMaterial({ color: COLORS[e.kind] ?? 0xaaaaaa })); }
     else {
-      const mt = mat(e.kind);
+      const mt = e.disconnected ? new THREE.MeshStandardMaterial({ color: 0xd9342b }) : mat(e.kind);
       if (e.shape === "box") { m = new THREE.Mesh(new THREE.BoxGeometry(...e.size), mt); m.position.set(...e.center); m.rotation.z = (e.rotation || 0) * Math.PI / 180; }
       else if (e.shape === "cylinder") { m = new THREE.Mesh(new THREE.CylinderGeometry(e.radius, e.radius, e.size[2], 20), mt); m.rotation.x = Math.PI / 2; m.position.set(...e.center); }
       else if (e.shape === "segment" || e.shape === "ramp") m = segment(e.a, e.b, e.width, e.depth, mt);
@@ -513,7 +514,8 @@ function build() {
     for (const l of g.grid) for (const lv of [g.levels[0], g.levels[g.levels.length - 1]]) addLine([[l.a[0], l.a[1], lv.z], [l.b[0], l.b[1], lv.z]], 0x50657a);
   }
   const kinds = [...new Set(g.elements.map(e => e.kind))];
-  $("#legend").innerHTML = kinds.length ? kinds.map(k => `<span class="pill"><span style="color:#${(COLORS[k] ?? 0xaaaaaa).toString(16).padStart(6, "0")}">■</span> ${esc(k.replace("_", " "))}</span>`).join("") : '<span class="muted small">Grid and levels only – no elements yet. Use <b>Generate frame</b> on the Workspace tab, or open a sample building.</span>';
+  const loose = g.elements.filter(e => e.disconnected).map(e => e.mark || e.id);
+  $("#legend").innerHTML = (kinds.length ? kinds.map(k => `<span class="pill"><span style="color:#${(COLORS[k] ?? 0xaaaaaa).toString(16).padStart(6, "0")}">■</span> ${esc(k.replace("_", " "))}</span>`).join("") : '<span class="muted small">Grid and levels only – no elements yet. Use <b>Generate frame</b> on the Workspace tab, or open a sample building.</span>') + (loose.length ? ` <span class="pill bad">Disconnected piles: ${loose.map(esc).join(", ")}</span>` : "");
   if (!built) resetView();
   built = true; filter(); highlight(); drawDiagram();
 }
@@ -525,7 +527,8 @@ function resetView() {
 }
 function filter() {
   const zmax = parseFloat($("#lvlFilter").value);
-  meshes.forEach(m => { if (m.userData.kind) m.visible = isNaN(zmax) || m.userData.z <= zmax + 0.01; });
+  const piles = $("#showPiles").checked; // affects the 3D view only, never drawings or quantities
+  meshes.forEach(m => { if (m.userData.kind) m.visible = (isNaN(zmax) || m.userData.z <= zmax + 0.01) && (piles || m.userData.kind !== "pile"); });
   if (diagGroup) diagGroup.children.forEach(o => { if (o.userData.z !== undefined) o.visible = isNaN(zmax) || o.userData.z <= zmax + 0.01; });
 }
 function highlight() {
@@ -646,7 +649,7 @@ function drawDiagram() {
   $("#diagInfo").textContent = info;
   filter();
 }
-$("#lvlFilter").onchange = filter; $("#resetView").onclick = () => current && built && resetView();
+$("#lvlFilter").onchange = filter; $("#showPiles").onchange = filter; $("#resetView").onclick = () => current && built && resetView();
 $("#viewMode").onchange = () => { if (current && THREE) build(); };
 // solid elements are faded while a force diagram is shown, so the diagram inside them stays visible
 const ghosted = () => ["N", "V", "M", "d", "T"].includes($("#diagKind").value);
@@ -730,6 +733,204 @@ $("#dtDxf").onclick = () => {
   try { const r = api("detail_dxf", { project: current.data, element: dtLast.id }); download(r.name, r.dxf, "application/dxf"); }
   catch (e) { $("#dtInfo").textContent = e.message; $("#dtInfo").className = "small bad"; }
 };
+
+// ---------------------------------------------------------------- piles
+let pf = null; // {form, inputs, last: {result, svg, key}, dirtyKey}
+const SOIL_TYPES = ["fill", "clay", "silt", "sand", "gravel", "rock", "peat"];
+const numOrNull = v => { const t = String(v ?? "").trim(); if (t === "") return null; const n = parseFloat(t); return isFinite(n) ? n : null; };
+const pfKey = () => JSON.stringify(pfRead());
+function stdList(id, list) { $(id).innerHTML = list.map(s => `<option value="${esc(s.label)}"></option>`).join(""); }
+function stdId(kind, label) { const l = pf.form.standards[kind]; const m = l.find(s => s.label === label) || l.find(s => s.label.toLowerCase().includes(String(label).toLowerCase())); return m ? m.id : null; }
+function stdLabel(kind, id) { const m = pf.form.standards[kind].find(s => s.id === id); return m ? m.label : ""; }
+function pileInit(support = null, fid = null) {
+  if (!current || !pyCall || !$("#pfSup")) return;
+  let f;
+  try { f = api("pile_form", { project: current.data, support, fid }); }
+  catch (e) { $("#pfInfo").textContent = e.message; $("#pfDesign").disabled = true; return; }
+  pf = { form: f, inputs: f.inputs, last: null };
+  const sups = f.supports;
+  $("#pfSup").innerHTML = sups.map(s => `<option value="${esc(s.id)}">${esc(s.mark)}${s.grid ? " – grid " + esc(s.grid) : ""}</option>`).join("");
+  $("#pfIds").innerHTML = f.foundations.map(x => `<option value="${esc(x.id)}">${esc(x.support)} · rev ${x.revision} · ${esc(x.status)}${x.stale ? " · recalculation required" : ""}</option>`).join("");
+  stdList("#pfGeoList", f.standards.geotech); stdList("#pfStrList", f.standards.structural); stdList("#pfCapList", f.standards.cap);
+  $("#pfConc").innerHTML = f.concretes.map(c => `<option>${esc(c)}</option>`).join("");
+  $("#pfRebar").innerHTML = f.rebars.map(c => `<option>${esc(c)}</option>`).join("");
+  $("#pfDes").innerHTML = f.steel_catalogue.map(c => `<option>${esc(c)}</option>`).join("");
+  pfFill(f.inputs);
+  const ok = sups.length && f.has_loads;
+  $("#pfDesign").disabled = !ok; $("#pfApply").disabled = true;
+  const stale = f.foundations.filter(x => x.stale).map(x => x.id);
+  $("#pfInfo").innerHTML = !sups.length ? "No columns at the lowest level yet. Use <b>Generate frame</b> on the Workspace tab."
+    : !f.has_loads ? "Apply loads on the <b>Loads</b> tab first: pile loads come from the column reactions."
+    : `Design the piles and cap for one column. ${f.foundations.length} saved pile foundation${f.foundations.length === 1 ? "" : "s"}` +
+      (stale.length ? ` – <span class="warn">recalculation required for ${stale.map(esc).join(", ")} (inputs or loads changed since the saved revision)</span>.` : ".");
+  $("#pfResults").innerHTML = ""; $("#pfNote").innerHTML = ""; $("#pfSheetCard").style.display = "none"; pfBadge();
+}
+function pfFill(I) {
+  $("#pfSup").value = I.support || ""; $("#pfId").value = I.foundation_id || "";
+  $("#pfGeo").value = stdLabel("geotech", I.standards.geotech); $("#pfStr").value = stdLabel("structural", I.standards.structural); $("#pfCap").value = stdLabel("cap", I.standards.cap);
+  $$("[data-std]").forEach(el => el.value = I.standards[el.dataset.std] ?? "");
+  $$("[data-soil]").forEach(el => el.value = I.soil[el.dataset.soil] ?? "");
+  $$("[data-pile]").forEach(el => {
+    let v = I.pile[el.dataset.pile];
+    if (v !== null && v !== undefined && v !== "") { if ("mm" in el.dataset) v = +(v * 1000).toFixed(1); if ("cm2" in el.dataset) v = +(v * 1e4).toFixed(2); if ("cm4" in el.dataset) v = +(v * 1e8).toFixed(0); }
+    el.value = v ?? "";
+  });
+  $$("[data-c]").forEach(el => el.value = I.constraints[el.dataset.c] ?? "");
+  $$("[data-l]").forEach(el => el.value = I.layout[el.dataset.l] ?? "");
+  $("#pfPos").value = (I.layout.positions || []).map(p => `${p[0]}, ${p[1]}`).join("\n");
+  pfLayers(); pfExtra(); pfCustom(); pfShape(); pfSoilSvg();
+}
+const visible = el => !el.closest("[data-shapes]") || el.closest("[data-shapes]").style.display !== "none";
+function pfRead() {
+  const I = JSON.parse(JSON.stringify(pf.inputs));
+  I.support = $("#pfSup").value; I.foundation_id = $("#pfId").value.trim() || I.foundation_id;
+  I.standards.geotech = stdId("geotech", $("#pfGeo").value) || I.standards.geotech;
+  I.standards.structural = stdId("structural", $("#pfStr").value) || I.standards.structural;
+  I.standards.cap = stdId("cap", $("#pfCap").value) || I.standards.cap;
+  $$("[data-std]").forEach(el => I.standards[el.dataset.std] = el.dataset.std === "custom_fs" ? numOrNull(el.value) : el.value);
+  $$("[data-soil]").forEach(el => I.soil[el.dataset.soil] = numOrNull(el.value));
+  $$("[data-pile]").forEach(el => {
+    if (!visible(el)) return;
+    const k = el.dataset.pile;
+    if (el.tagName === "SELECT" || k === "sizes") { I.pile[k] = el.value; return; }
+    let v = numOrNull(el.value);
+    if (v !== null) { if ("mm" in el.dataset) v /= 1000; if ("cm2" in el.dataset) v /= 1e4; if ("cm4" in el.dataset) v /= 1e8; }
+    I.pile[k] = v;
+  });
+  $$("[data-c]").forEach(el => I.constraints[el.dataset.c] = el.tagName === "SELECT" || ["bars", "construction"].includes(el.dataset.c) ? el.value : numOrNull(el.value));
+  $$("[data-l]").forEach(el => I.layout[el.dataset.l] = el.dataset.l === "mode" ? el.value : numOrNull(el.value));
+  const pos = $("#pfPos").value.split("\n").map(l => l.split(/[,;\s]+/).filter(Boolean).map(Number)).filter(p => p.length === 2 && p.every(isFinite));
+  I.layout.positions = I.layout.mode === "manual" && pos.length ? pos : null;
+  return I;
+}
+function pfShape() {
+  const sh = $("#pfShape").value;
+  $$("#piles [data-shapes]").forEach(el => el.style.display = el.dataset.shapes.split(" ").includes(sh) ? "" : "none");
+  $("#pfSizesL").textContent = { circular: "Diameters to try (mm)", square: "Sides to try (mm)", rectangular: "Widths w to try (mm)", hollow_circular: "Outside diameters to try (mm)" }[sh] || "Sizes";
+  const man = $("#pfMode").value === "manual";
+  $$("#piles [data-manual]").forEach(el => el.style.display = man ? "" : "none");
+  const custom = stdId("geotech", $("#pfGeo").value) === "custom";
+  $("#pfFsL").style.display = custom ? "" : "none";
+  const flags = ["geotech", "structural", "cap"].filter(k => stdId(k, $({ geotech: "#pfGeo", structural: "#pfStr", cap: "#pfCap" }[k]).value) === "custom");
+  $("#pfStdNote").innerHTML = flags.length ? `<span class="warn">Other / Custom standard selected for ${flags.join(", ")}: the checks run with the nearest built-in method and are flagged for manual verification.</span>` : "Pick each standard from the list (type to search). Edition, part, national annex and amendments are recorded on the drawing and the calculation note.";
+}
+function pfLayers() {
+  const L = pf.inputs.soil.layers;
+  $("#pfLayers").innerHTML = L.map((l, i) => `<tr data-i="${i}">
+    <td><input class="nm" data-k="name" value="${esc(l.name)}"></td>
+    <td><select data-k="type">${SOIL_TYPES.map(t => `<option ${t === l.type ? "selected" : ""}>${t}</option>`).join("")}</select></td>
+    ${["thickness", "gamma", "gamma_sat", "cu", "phi", "spt_n", "ucs"].map(k => `<td><input data-k="${k}" inputmode="decimal" value="${l[k] ?? ""}"></td>`).join("")}
+    <td><input type="checkbox" data-k="nsf" ${l.nsf ? "checked" : ""}></td>
+    <td style="white-space:nowrap"><button class="ghost" data-a="up" title="Move up">↑</button><button class="ghost" data-a="down" title="Move down">↓</button><button class="ghost" data-a="split" title="Split into two layers">Split</button><button class="ghost" data-a="del" title="Delete">✕</button></td></tr>`).join("");
+}
+function pfSoilSvg() { try { $("#pfSoilSvg").innerHTML = api("pile_soil_svg", { soil: pf.inputs.soil }); } catch (e) { $("#pfSoilSvg").textContent = e.message; } }
+const pfSoilSoon = debounce(pfSoilSvg, 200);
+function pfCombos() {
+  if (pf.last) return pf.last.result.combos.filter(c => !pf.inputs.loads.custom.some(u => u.name === c.name)).map(c => ({ name: c.name, kind: c.kind }));
+  return (current.summary.combinations || []).filter(c => ["ULS", "SLS"].includes(c.limit_state)).map(c => ({ name: c.name, kind: c.limit_state }));
+}
+function pfExtra() {
+  const ex = pf.inputs.loads.extra || {};
+  const rows = pfCombos();
+  $("#pfExtra").innerHTML = rows.length ? rows.map(c => `<tr data-n="${esc(c.name)}"><td>${esc(c.name)}</td><td class="small">${c.kind === "ULS" ? "factored" : "service"}</td>${["N", "Hx", "Hy", "Mx", "My", "T"].map(k => `<td><input data-k="${k}" inputmode="decimal" value="${(ex[c.name] || {})[k] ?? ""}"></td>`).join("")}</tr>`).join("")
+    : '<tr><td colspan="8" class="muted">No combinations yet.</td></tr>';
+}
+function pfCustom() {
+  const cu = pf.inputs.loads.custom || [];
+  $("#pfCustom").innerHTML = cu.map((c, i) => `<tr data-i="${i}"><td><input data-k="name" value="${esc(c.name || "")}"></td><td><select data-k="kind"><option value="ULS" ${c.kind !== "SLS" ? "selected" : ""}>ULS (factored)</option><option value="SLS" ${c.kind === "SLS" ? "selected" : ""}>SLS (service)</option></select></td>${["N", "Hx", "Hy", "Mx", "My", "T"].map(k => `<td><input data-k="${k}" inputmode="decimal" value="${c[k] ?? ""}"></td>`).join("")}<td><button class="ghost" data-a="del">✕</button></td></tr>`).join("") || '<tr><td colspan="9" class="muted small">None. Use this for loads not in the model, e.g. a wall line load or a tank.</td></tr>';
+}
+function pfBadge() {
+  const b = $("#pfBadge");
+  if (!pf || !pf.last) { b.innerHTML = ""; return; }
+  const stale = pf.last.key !== pfKey();
+  const st = pf.last.result.status;
+  b.innerHTML = (stale ? '<span class="badge STALE">Recalculation required</span> ' : "") + `<span class="badge ${st}">${st}</span>` + (pf.last.saved && !stale ? ` <span class="small muted">saved rev ${pf.last.revision}</span>` : "");
+  $("#pfSheet").style.opacity = stale ? .45 : 1;
+  $("#pfApply").disabled = stale;
+}
+function pfChanged() { pf.inputs = pfRead(); pfShape(); pfBadge(); }
+$("#piles").addEventListener("input", e => {
+  if (!pf) return;
+  const t = e.target;
+  const tr = t.closest("#pfLayers tr");
+  if (tr) {
+    const l = pf.inputs.soil.layers[+tr.dataset.i], k = t.dataset.k;
+    l[k] = k === "nsf" ? t.checked : (k === "name" || k === "type") ? t.value : numOrNull(t.value);
+    pfSoilSoon(); pfBadge(); return;
+  }
+  const ex = t.closest("#pfExtra tr");
+  if (ex) { const n = ex.dataset.n, E = pf.inputs.loads.extra; E[n] = E[n] || {}; E[n][t.dataset.k] = numOrNull(t.value); pfBadge(); return; }
+  const cu = t.closest("#pfCustom tr");
+  if (cu && cu.dataset.i !== undefined) { const c = pf.inputs.loads.custom[+cu.dataset.i]; c[t.dataset.k] = ["name", "kind"].includes(t.dataset.k) ? t.value : numOrNull(t.value); pfBadge(); return; }
+  if (t.dataset.soil) { pf.inputs.soil[t.dataset.soil] = numOrNull(t.value); pfSoilSoon(); }
+  if (t.id === "pfId" || t.id === "pfSup") return;
+  pfChanged();
+});
+$("#piles").addEventListener("change", e => { if (pf && e.target.tagName === "SELECT" && !e.target.closest("tr") && e.target.id !== "pfSup") pfChanged(); });
+$("#pfLayers").addEventListener("click", e => {
+  const a = e.target.dataset.a; if (!a) return;
+  const L = pf.inputs.soil.layers, i = +e.target.closest("tr").dataset.i;
+  if (a === "up" && i > 0) [L[i - 1], L[i]] = [L[i], L[i - 1]];
+  if (a === "down" && i < L.length - 1) [L[i + 1], L[i]] = [L[i], L[i + 1]];
+  if (a === "split") { const t = (L[i].thickness || 2) / 2; L[i].thickness = t; L.splice(i + 1, 0, { ...L[i], name: L[i].name + " (lower)" }); }
+  if (a === "del" && L.length > 1) L.splice(i, 1);
+  pfLayers(); pfSoilSvg(); pfBadge();
+});
+$("#pfAddLayer").onclick = () => { pf.inputs.soil.layers.push({ name: "New layer", type: "sand", thickness: 3, gamma: 19, gamma_sat: 20, cu: null, phi: 32, spt_n: null, ucs: null, E: null, nsf: false }); pfLayers(); pfSoilSvg(); pfBadge(); };
+$("#pfAddCombo").onclick = () => { pf.inputs.loads.custom.push({ name: `USER${pf.inputs.loads.custom.length + 1}`, kind: "ULS", N: 0, Hx: 0, Hy: 0, Mx: 0, My: 0, T: 0 }); pfCustom(); pfBadge(); };
+$("#pfCustom").addEventListener("click", e => { if (e.target.dataset.a === "del") { pf.inputs.loads.custom.splice(+e.target.closest("tr").dataset.i, 1); pfCustom(); pfBadge(); } });
+$("#pfSup").onchange = () => { const fid = $("#pfId").value.trim(); pileInit($("#pfSup").value, null); if (fid && !pf.form.foundations.some(x => x.id === fid)) { $("#pfId").value = fid; pf.inputs.foundation_id = fid; } };
+$("#pfId").onchange = () => { const fid = $("#pfId").value.trim(); if (pf.form.foundations.some(x => x.id === fid)) pileInit(null, fid); else pf.inputs.foundation_id = fid; };
+function pfStatus(msg, cls = "") { $("#pfStatus").textContent = msg; $("#pfStatus").className = "small " + cls; }
+function chkRows(list) { return list.map(c => `<tr><td>${esc(c.name)}</td><td>${fmtNum(c.demand)} ${esc(c.op)} ${fmtNum(c.capacity)} ${esc(c.unit)}</td><td>${c.util === null ? "–" : c.util.toFixed(2)}</td><td class="${c.ok ? "ok" : "bad"}">${c.ok ? "OK" : "FAIL"}</td><td class="muted small">${esc(c.clause)}</td></tr>`).join(""); }
+function pfDesign(option, done = "") {
+  if (!pf) return;
+  pf.inputs = pfRead();
+  if (option !== undefined) pf.inputs.option = option;
+  pfStatus("Designing piles and cap…", "muted");
+  setTimeout(() => {
+    let r;
+    try { r = api("pile_design", { project: current.data, inputs: pf.inputs }); }
+    catch (e) { pfStatus(e.message.replace(/^ValueError: /, ""), "bad"); return; }
+    pf.last = { result: r.result, svg: r.svg, key: pfKey(), saved: r.saved, revision: r.revision };
+    pfStatus(done, done ? "ok" : ""); pfRender(); pfExtra(); pfBadge();
+  }, 30);
+}
+function pfRender() {
+  const r = pf.last.result, L = r.layout, P = r.pile, k = 1e3;
+  const opts = r.options.map(o => `<tr class="${o.key === r.selected ? "sel" : ""}"><td><input type="radio" name="pfOpt" value="${esc(o.key)}" ${o.key === r.selected ? "checked" : ""} ${o.length ? "" : "disabled"}></td><td>${esc(o.section)}</td><td>${o.length ?? "–"}</td><td>${o.n}</td><td>${esc(o.cap)}</td><td>${o.settlement ?? "–"}</td><td>${o.volume ?? "–"}</td><td class="${o.ok ? "" : "bad"}">${esc(o.govern || "")}${o.util !== null ? ` (${o.util})` : ""}</td></tr>`).join("");
+  const reac = r.combos.map(c => `<tr><td>${esc(c.name)}</td><td>${c.kind}</td><td>${(c.N / k).toFixed(0)}</td>${c.P.map((p, i) => `<td>${(p / k).toFixed(0)}</td>`).join("")}</tr>`).join("");
+  const groups = [...new Set(r.checks.map(c => c.group))];
+  $("#pfResults").innerHTML = `
+  <div class="card"><h2>Result – ${esc(r.foundation_id)} under ${esc(r.support.mark)}</h2>
+    <p><span class="badge ${r.status}">${r.status}</span> ${L.n} No. ${esc(P.geo.label)} ${esc(P.installation)} ${esc(P.material)} piles, ${P.L.toFixed(1)} m long (cut-off ${P.cut_el.toFixed(2)} m, toe ${P.toe_el.toFixed(2)} m);
+    cap ${L.Lc.toFixed(2)} × ${L.Bc.toFixed(2)} × ${L.h.toFixed(2)} m. Resistance ${(P.Rc / k).toFixed(0)} kN compression, ${(P.Rt / k).toFixed(0)} kN tension (${esc(P.basis)} loads).
+    Governing: pile ${esc(r.governing.pile)} under ${esc(r.governing.combo)} – ${esc(r.governing.check)}.</p>
+    ${r.flags.length ? `<p class="warn small">${r.flags.map(esc).join("<br>")}</p>` : ""}
+  </div>
+  <div class="card"><h2>Options compared</h2><p class="small muted">Pick a row to use that option; the cap and drawings are redesigned for it.</p>
+    <div class="scroll"><table class="pf-opt"><tr><th></th><th>Section</th><th>Length (m)</th><th>Piles</th><th>Cap L × B × h (m)</th><th>Settlement (mm)</th><th>Concrete (m³)</th><th>Governing check (η)</th></tr>${opts}</table></div></div>
+  <div class="card"><h2>Pile-head reactions (kN, + = compression)</h2><div class="scroll"><table><tr><th>Combination</th><th></th><th>N</th>${L.piles.map(q => `<th>${esc(q.id)}</th>`).join("")}</tr>${reac}</table></div></div>
+  <div class="card"><h2>Checks</h2><table><tr><th>Check</th><th>Demand vs capacity</th><th>η</th><th></th><th>Basis</th></tr>${groups.map(g => `<tr class="sec"><th colspan="5">${esc(g)}</th></tr>` + chkRows(r.checks.filter(c => c.group === g))).join("")}</table></div>`;
+  $$("input[name=pfOpt]").forEach(el => el.onchange = () => pfDesign(el.value));
+  $("#pfSheetCard").style.display = ""; $("#pfSheet").innerHTML = pf.last.svg;
+  $("#pfNote").innerHTML = `<div class="card"><h2>Calculation note</h2>${r.note.map(s => `<h3 class="small" style="margin:12px 0 4px">${esc(s.title)}</h3><pre class="trace">${esc(s.lines.join("\n"))}</pre>` +
+    (s.checks && s.checks.length ? `<table>${chkRows(s.checks)}</table>` : "")).join("")}</div>`;
+}
+$("#pfDesign").onclick = () => pfDesign(null);
+$("#pfApply").onclick = () => {
+  if (!pf || !pf.last) return;
+  try {
+    const r = api("pile_apply", { project: current.data, inputs: pf.inputs });
+    const fid = pf.inputs.foundation_id;
+    replaceData(r.project);
+    pileInit(null, fid);
+    pfDesign(undefined, `Saved ${fid} revision ${r.revision}: cap and ${r.piles.length} piles added to the model` + (r.disconnected.length ? `; disconnected piles: ${r.disconnected.join(", ")}` : "") + ". Save the project to keep it.");
+  } catch (e) { pfStatus(e.message, "bad"); }
+};
+$("#pfPrint").onclick = () => { document.body.classList.add("print-piles"); setTimeout(() => { window.print(); document.body.classList.remove("print-piles"); }, 50); };
+$("#pfSvg").onclick = () => { if (pf && pf.last) download(`pile-foundation-${pf.last.result.foundation_id}.svg`, pf.last.svg, "image/svg+xml"); };
+$("#pfDxf").onclick = () => { try { const r = api("pile_dxf", { project: current.data, inputs: pf.inputs }); download(r.name, r.dxf, "application/dxf"); } catch (e) { pfStatus(e.message, "bad"); } };
 
 // ---------------------------------------------------------------- boot
 window.addEventListener("beforeunload", e => { if (current && current.dirty) { e.preventDefault(); e.returnValue = ""; } });

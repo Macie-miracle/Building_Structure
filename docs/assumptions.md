@@ -70,6 +70,33 @@ on the assumptions below. Each one can be changed. Please answer the open questi
 28. Bars are scheduled with BS 8666:2005 shape codes for every design code. Bend radii follow BS 8666
     Table 2 / EC2 8.3 (2d up to 16 mm, 3.5d from 20 mm) or ACI 25.3.
 
+### Pile foundations (Piles tab)
+29. Single-pile resistance: shaft α·cu in clay (α = 0.5 bored, API curve driven, capped at 110 / 150 kPa),
+    K·σ′v·tanδ in sand (bored K = 0.7, δ = φ′; driven K = 1.0, δ = 0.8φ′; capped at 100 / 150 kPa),
+    rock sockets per FHWA; toe 9cu, Nq·σ′v (bearing-capacity Nq, halved for bored piles, capped at
+    5 / 11 MPa) or 2.5 qu in rock. SPT correlations when cu or φ′ is blank: cu = 4.5N, φ′ = 27.1 + 0.3N.
+30. Resistance factors: BS 8004:1986 global FS 2.5 (and Qs/1.5 + Qb/3); EC7 DA1-C2 with the UK NA or
+    recommended γs, γb and model factor; AASHTO LRFD φ values; custom = your global factor. Downdrag
+    from layers marked NSF is added to the load. Tension resistance uses 0.8 × shaft resistance plus the
+    buoyant pile weight.
+31. Group: rigid cap and identical vertical piles (P = N/n ± M·y/Σy²), horizontal load shared equally
+    plus torsion. Efficiency: block failure in clay, FHWA η in sand; p-multipliers for lateral load.
+    Raked piles, pile-soil-pile interaction analysis and cap–soil contact are not modelled.
+32. Lateral: Broms long fixed-head pile for the ultimate load, Hetényi beam on elastic foundation for
+    deflection and head moment (k = 67cu in clay, Terzaghi nh in sand). Settlement is empirical
+    (d/100 + PL/AE for a single pile, × √(Bg/d) for the group) – check with a settlement analysis where
+    it matters.
+33. Pile cap: bending at the column face, one-way shear with the 2d/av enhancement (BS 3.11.4.3 / EC2
+    6.2.2(6)) or at d from the face (ACI), punching at the column face, at the critical perimeter and
+    around the corner pile. The thickness starts from 2D (D ≤ 550 mm) or (8D + 600)/3 and is iterated
+    with its own weight. Strut-and-tie is not used.
+34. RC piles: minimum steel 0.4 % (BS 8004 / ICE SPERW), EC2 Table 9.6N or 0.25 % (ACI); axial plus
+    head moment plus tension. The cage stops where the moment falls below 10 % of the head moment and
+    the cracking moment (plus a lap, at least L/3 and 6 m) unless the pile is in tension or driven.
+    Closer ties over max(3 × width, 1.5 m) at the head. Identical piles share one cage reference.
+    Steel and spun piles get only a simplified structural check and are flagged.
+35. Single-pile and two-pile caps need ground beams to take moments; this is flagged, not designed.
+
 ## Answers received (2026-11-29)
 
 1. **Codes:** BS codes are the priority. **BS 8110-1:1997 (Amd 3)** with **BS 8110 Table 2.1 / BS 6399-1** load
