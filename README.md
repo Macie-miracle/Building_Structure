@@ -53,7 +53,7 @@ rcstruct info building.rcs.json
 
 ## Documentation
 
-* [Web app guide](docs/web-app.md): running, storage, New Project tab, hosting
+* [Web app guide](docs/web-app.md): running, storage, New Project, frame generator, Loads, 3D diagrams, 2D Detail, hosting
 * [User guide (Phase 1)](docs/user-guide-phase1.md): command line and Python API
 * [Architecture](docs/architecture.md)
 * [Assumptions & open questions](docs/assumptions.md)

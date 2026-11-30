@@ -23,6 +23,7 @@
   <button data-t="newproject">New Project</button>
   <button data-t="workspace">Workspace</button>
   <button data-t="model">3D model</button>
+  <button data-t="detail2d">2D Detail</button>
   <button data-t="loads">Loads &amp; combinations</button>
   <button data-t="materials">Materials</button>
   <button data-t="detailing">Cover &amp; laps</button>
@@ -125,17 +126,58 @@
       <div class="card" id="summary"><h2>Workspace</h2><p class="muted">Create or open a project.</p></div>
       <div class="card"><h2>Checks</h2><div id="issues" class="muted">–</div></div>
     </div>
+    <div class="card" id="frameCard">
+      <h2>Structural elements: generate frame</h2>
+      <p class="muted small">Places columns at every grid intersection, beams on every grid line and a slab in every bay on each level above the lowest, with a pad footing under each column. Regenerating replaces the generated elements.</p>
+      <div class="row ld-in">
+        <label>Column b × h (mm)<span class="unit-in"><input id="fgCb" inputmode="decimal"><input id="fgCh" inputmode="decimal"></span></label>
+        <label>Beam b × h (mm)<span class="unit-in"><input id="fgBb" inputmode="decimal"><input id="fgBh" inputmode="decimal"></span></label>
+        <label>Slab thickness (mm)<input id="fgSt" inputmode="decimal"></label>
+        <label>Footing size (m)<input id="fgFs" inputmode="decimal"></label>
+        <label>Footing thickness (mm)<input id="fgFt" inputmode="decimal"></label>
+        <label>Depth to footing top (m)<input id="fgFd" inputmode="decimal"></label>
+        <label>Concrete<select id="fgConc"></select></label>
+        <label>Reinforcement<select id="fgRebar"></select></label>
+        <label>Exposure<select id="fgExpo"></select></label>
+      </div>
+      <label class="radio small"><input type="checkbox" id="fgGb"> Ground beams at the lowest level</label>
+      <div class="row end"><span id="fgStatus" class="small"></span><button type="button" id="fgGo" disabled>Generate frame</button></div>
+    </div>
   </section>
 
   <section id="model">
     <div class="card">
-      <div class="row" style="margin-bottom:10px">
+      <div class="row v3-ctl">
         <label>Show up to level<select id="lvlFilter"></select></label>
+        <label>View<select id="viewMode"><option value="solid">Solid (thickness)</option><option value="transparent">Transparent</option><option value="wire">Wireframe</option><option value="line">Centre lines</option></select></label>
+        <label>Diagram<select id="diagKind">
+          <option value="">None</option><option value="loads">Applied loads</option><option value="N">Axial force N</option>
+          <option value="V">Shear force V</option><option value="M">Bending moment M</option><option value="d">Deflection</option>
+          <option value="R">Support reactions</option><option value="T">Torsion</option></select></label>
+        <label>Load case / combination<select id="diagResult"></select></label>
+        <label>Scale<input id="diagScale" type="range" min="0.2" max="3" step="0.1" value="1"></label>
+        <label class="radio small"><input type="checkbox" id="diagValues" checked> Values</label>
         <button class="ghost" id="resetView">Reset view</button>
-        <span id="legend"></span>
       </div>
-      <div id="view"><span class="hint3d">Drag to rotate · right-drag to pan · scroll to zoom</span></div>
+      <div class="row" style="margin:6px 0"><span id="legend"></span><span id="diagInfo" class="small muted"></span></div>
+      <div id="view"><span class="hint3d">Drag to rotate · right-drag to pan · scroll to zoom · click an element to select it for 2D Detail</span></div>
     </div>
+  </section>
+
+  <section id="detail2d">
+    <div class="card">
+      <div class="row v3-ctl">
+        <label>Element<select id="dtEl"></select></label>
+        <button id="dtDesign" class="ghost">Design and detail</button>
+        <span class="sp"></span>
+        <button id="dtPrint" class="ghost">Print / PDF</button>
+        <button id="dtDxf" class="ghost">Download DXF</button>
+        <button id="dtSvg" class="ghost">Download SVG</button>
+      </div>
+      <p id="dtInfo" class="small muted">Select a beam, column or slab. Results come from the design check below.</p>
+      <div id="sheet" class="sheet"><p class="muted" style="padding:20px">Open a project, generate the frame and apply loads to see reinforcement details.</p></div>
+    </div>
+    <div id="dtNotes"></div>
   </section>
 
   <section id="loads">

@@ -121,6 +121,52 @@ def loads_apply(project: dict, props: dict) -> dict:
     return {"project": p.to_dict(), "notes": loadsetup.render_notes(notes, p.unit_system)}
 
 
+def frame_form(project: dict) -> dict:
+    from . import framegen
+    return framegen.form(Project.from_dict(project))
+
+
+def frame_generate(project: dict, props: dict) -> dict:
+    from . import framegen
+    p = Project.from_dict(project)
+    count = framegen.generate(p, props)
+    return {"project": p.to_dict(), "count": count}
+
+
+def diagrams(project: dict, result: str | None = None) -> dict:
+    from .diagrams import diagrams as _d
+    return _d(Project.from_dict(project), result)
+
+
+def _finite(o):
+    import math
+    if isinstance(o, float):
+        return o if math.isfinite(o) else None
+    if isinstance(o, dict):
+        return {k: _finite(v) for k, v in o.items()}
+    if isinstance(o, (list, tuple)):
+        return [_finite(v) for v in o]
+    return o
+
+
+def detail_elements(project: dict) -> list[dict]:
+    from . import rcdesign
+    return rcdesign.elements(Project.from_dict(project))
+
+
+def detail(project: dict, element: str) -> dict:
+    """Design one element and draw its A3 reinforcement detail sheet."""
+    from . import drawing, rcdesign
+    d = rcdesign.design(Project.from_dict(project), element)
+    return {"design": _finite(d), "svg": drawing.detail_sheet(d).svg()}
+
+
+def detail_dxf(project: dict, element: str) -> dict:
+    from . import drawing, rcdesign
+    d = rcdesign.design(Project.from_dict(project), element)
+    return {"name": f"{d['kind']}-{d['mark']}.dxf", "dxf": drawing.detail_sheet(d).dxf()}
+
+
 def _elev(v: float, unit: str) -> str:
     """0.00 m, +3.50 m, -3.00 m (whole numbers in mm), as in the New Project previews."""
     txt = f"{v:.0f}" if unit == "mm" else f"{v:.2f}"
@@ -130,7 +176,8 @@ def _elev(v: float, unit: str) -> str:
 
 
 _PUBLIC = {"info", "codes", "material", "detailing", "sample", "new_project_preview", "new_project_create",
-           "summary", "set_units", "regenerate", "loads_form", "loads_apply"}
+           "summary", "set_units", "regenerate", "loads_form", "loads_apply",
+           "frame_form", "frame_generate", "diagrams", "detail_elements", "detail", "detail_dxf"}
 
 
 def call(name: str, args_json: str = "{}") -> str:

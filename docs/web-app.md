@@ -84,6 +84,54 @@ lines along X and 3 along Y.
 The wind force is simplified (F = q·Cp,net·B·h at the plan centre); the full wind calculation to
 BS 6399-2, EN 1991-1-4 or ASCE 7 is planned for a later phase.
 
+## Generating the structure (Workspace tab)
+
+A new project has only a grid and levels. **Structural elements: generate frame** on the Workspace tab
+places a regular RC frame:
+- a column at every grid intersection, from the footing up to the top level
+- a beam on every grid line and a slab panel in every bay, on each level above the lowest one
+- a square pad footing under every column (optional ground beams at the lowest level)
+
+Enter the column and beam sizes, slab thickness, footing size, thickness and depth, and the concrete,
+reinforcement and exposure. Click **Generate frame** (regenerating replaces only the generated elements),
+then apply loads on the Loads tab and **Save**. The sample building on the Projects tab already has
+elements and loads, so it shows every view straight away.
+
+## 3D model tab
+
+- **View**: *Solid* (members with their real thickness), *Transparent*, *Wireframe* or *Centre lines*.
+  **Show up to level** hides the levels above.
+- **Diagram** and **Load case / combination**: *Applied loads* (slab pressures, beam loads and point
+  loads), *Axial force N*, *Shear force V*, *Bending moment M*, *Deflection*, *Support reactions* and
+  *Torsion* (not computed yet, so it shows zero). The default result is the governing gravity ULS
+  combination. **Scale** stretches the diagrams and **Values** shows the peak values.
+- In Solid view the members fade while a force diagram is shown, so the diagram stays visible.
+- Click a member to select it; the 2D Detail tab then shows that member.
+
+The forces come from a simplified analysis, not a finite-element model: slab loads go to the beams by
+45° yield lines, each beam line is a continuous beam on pinned supports, column axial loads add up
+from the top down with self-weight, and wind is shared by the portal method. Use it for preliminary
+design and check the governing members independently.
+
+## 2D Detail tab
+
+A white A3 drawing sheet for the selected beam, column, slab panel or pad footing, designed to the
+project's code (BS 8110, EC2 or ACI 318) from the ULS envelope of the analysis:
+- **Beam**: elevation with supports, bottom bars, top support bars, hanger bars, link zones, section
+  marks and dimensions; sections A-A, B-B and C-C with the slab flange.
+- **Column**: elevation with laps, floor beam and footing or floor below; typical section.
+- **Slab**: plan with bottom bars in both directions and top edge bars; edge section at the beam.
+- **Footing**: plan and section with the bottom mat and the column starter bars.
+- On every sheet: bar shapes and hook details (bend radius, 90° anchorage, 135° link hooks), the bar
+  bending schedule to BS 8666:2005 (shape codes 00, 11, 21, 51 and their length formulas), the design
+  check summary, notes and a title block.
+
+Below the sheet are the design calculation (formulas with clause numbers) and the table of checks.
+A failed check shows in red on the page and as CHECK FAILED in the title block.
+**Print / PDF** prints only the sheet (choose A3 landscape, or Save as PDF). **Download DXF** writes an
+AutoCAD R12 DXF in sheet millimetres with layers (CONC, REBAR, LINK, DIM, TEXT, …), and **Download SVG**
+saves the drawing as a vector image.
+
 ## Hosting on GitHub Pages
 
 The site is static. `.github/workflows/pages.yml` tests, builds and publishes it on every push to `main`
