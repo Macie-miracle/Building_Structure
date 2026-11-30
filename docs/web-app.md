@@ -10,7 +10,8 @@ matches the desktop and CLI exactly.
 Use the **Storage** button in the header.
 
 * **GitHub repository (recommended).** Each project is one `.rcs.json` file in a folder of a repository,
-  by default `projects/` in `Macie-miracle/Building_Structure` on `main`. Every Save is a commit, so the
+  by default `projects/` in the private repository `Macie-miracle/Building_Structure_Projects` on `main`
+  (the app's own repository is public, so projects are kept in a separate private one). Every Save is a commit, so the
   repository keeps the full history of every project.
 * **This browser only.** Projects are kept in the browser's local storage. Use *Download current* to
   keep a copy.
@@ -19,7 +20,7 @@ Use the **Storage** button in the header.
 
 1. Open <https://github.com/settings/personal-access-tokens/new>.
 2. Name it "Building Structure", set an expiry, and under *Repository access* choose
-   **Only select repositories** and pick `Building_Structure`.
+   **Only select repositories** and pick `Building_Structure_Projects`.
 3. Under *Permissions → Repository permissions* set **Contents** to **Read and write**.
 4. Generate the token, copy it, and paste it into **Storage → Access token**. Click Save. The app
    checks that the token can write to the repository.
@@ -55,7 +56,9 @@ lines along X and 3 along Y.
 The site is static. `.github/workflows/pages.yml` tests, builds and publishes it on every push to `main`
 (saving a project, which only changes `projects/`, doesn't redeploy).
 
-1. GitHub Pages needs either a **public** repository (free) or a paid plan (GitHub Pro) for a private one.
+1. GitHub Pages needs a **public** repository on the free plan, so `Building_Structure` is public and
+   projects live in the private `Building_Structure_Projects` repository. Create that repository once
+   (private, with a README so it has a `main` branch).
 2. In the repository go to **Settings → Pages → Build and deployment** and set **Source** to
    **GitHub Actions** (one time).
 3. Run the workflow: **Actions → Deploy web app to GitHub Pages → Run workflow** (or push to `main`).

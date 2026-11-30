@@ -14,8 +14,8 @@ Manager, grid modeller, materials, soil input, loads and load combinations.
 
 ### Web app
 
-Runs in the browser with nothing to install, and saves projects as files in this GitHub repository (folder
-`projects/`). It includes the **New Project** tab (floors, floor schedule, structural grid, live plan and
+Runs in the browser with nothing to install, and saves projects as files in a private GitHub repository
+(`Building_Structure_Projects`, folder `projects/`). It includes the **New Project** tab (floors, floor schedule, structural grid, live plan and
 elevation previews). See the [web app guide](docs/web-app.md) for the access token and GitHub Pages hosting.
 
 ### Command line

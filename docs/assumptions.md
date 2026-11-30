@@ -66,7 +66,7 @@ on the assumptions below. Each one can be changed. Please answer the open questi
    `scripts/install_windows.ps1` installs it and creates a "Building Structure" Desktop shortcut. This interim UI
    will be replaced by the Electron app.
 6. **Web app (Nov 2026):** the app runs in the browser (Pyodide runs the Python engine), hosted on
-   GitHub Pages (Miracle chose it over Cloudflare on 2026-11-30). Projects are saved as `.rcs.json` files in `projects/` of this private repository
+   GitHub Pages (Miracle chose it over Cloudflare on 2026-11-30). The app repository is public; projects are saved as `.rcs.json` files in `projects/` of the private repository Building_Structure_Projects
    through the GitHub API, with a fine-grained token kept in the browser. The Desktop icon serves the same site
    locally. New projects default to BS 8110.
 
