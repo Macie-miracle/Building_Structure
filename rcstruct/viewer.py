@@ -15,6 +15,10 @@ def _poly(p: Project, pts) -> list[list[float]]:
 def geometry(p: Project) -> dict[str, Any]:
     """Primitives in metres, Z up. Each item: kind, id, mark and shape data."""
     out: list[dict[str, Any]] = []
+    loose: set[str] = set()
+    if p.by_kind("pile"):
+        from .piles import connectivity
+        loose = set(connectivity(p))
     for e in p.elements.values():
         try:
             item: dict[str, Any] = {"id": e.id, "kind": e.kind, "mark": e.mark}
@@ -57,8 +61,13 @@ def geometry(p: Project) -> dict[str, Any]:
                 sec = p.sections.get(e.section)
                 x, y = p.xy(e.head)
                 zt = p.z(e.cutoff)
-                item.update(shape="cylinder", center=[x, y, zt - e.length / 2], radius=(sec.width / 2) if sec else 0.3,
-                            size=[0, 0, e.length])
+                if sec is not None and sec.shape != "circular":  # square / rectangular piles as boxes
+                    item.update(shape="box", center=[x, y, zt - e.length / 2], size=[sec.width, sec.depth, e.length],
+                                rotation=0.0)
+                else:
+                    item.update(shape="cylinder", center=[x, y, zt - e.length / 2],
+                                radius=(sec.width / 2) if sec else 0.3, size=[0, 0, e.length])
+                item["disconnected"] = (e.mark or e.id) in loose
             elif e.kind == "water_tank":
                 item.update(shape="tank", outline=_poly(p, e.boundary), bottom=p.z(e.base), top=p.z(e.top),
                             wall=e.wall_thickness, base=e.base_thickness, water=e.water_depth)

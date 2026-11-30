@@ -24,6 +24,7 @@
   <button data-t="workspace">Workspace</button>
   <button data-t="model">3D model</button>
   <button data-t="detail2d">2D Detail</button>
+  <button data-t="piles">Piles</button>
   <button data-t="loads">Loads &amp; combinations</button>
   <button data-t="materials">Materials</button>
   <button data-t="detailing">Cover &amp; laps</button>
@@ -157,6 +158,7 @@
         <label>Load case / combination<select id="diagResult"></select></label>
         <label>Scale<input id="diagScale" type="range" min="0.2" max="3" step="0.1" value="1"></label>
         <label class="radio small"><input type="checkbox" id="diagValues" checked> Values</label>
+        <label class="radio small"><input type="checkbox" id="showPiles" checked> Show piles</label>
         <button class="ghost" id="resetView">Reset view</button>
       </div>
       <div class="row" style="margin:6px 0"><span id="legend"></span><span id="diagInfo" class="small muted"></span></div>
@@ -178,6 +180,119 @@
       <div id="sheet" class="sheet"><p class="muted" style="padding:20px">Open a project, generate the frame and apply loads to see reinforcement details.</p></div>
     </div>
     <div id="dtNotes"></div>
+  </section>
+
+  <section id="piles">
+    <div class="card">
+      <div class="row between"><h2 style="margin:0">Pile foundation</h2><span id="pfBadge"></span></div>
+      <p class="muted small" id="pfInfo">Open a project, generate the frame and apply loads, then design a pile group and cap for a column.</p>
+      <div class="row ld-in">
+        <label>Column<select id="pfSup"></select></label>
+        <label>Foundation ID<input id="pfId" list="pfIds" autocomplete="off"></label>
+        <datalist id="pfIds"></datalist>
+        <label style="width:300px">Geotechnical resistance<input id="pfGeo" list="pfGeoList" placeholder="Search standards…"></label>
+        <label style="width:300px">Structural pile design<input id="pfStr" list="pfStrList" placeholder="Search standards…"></label>
+        <label style="width:300px">Pile cap design<input id="pfCap" list="pfCapList" placeholder="Search standards…"></label>
+        <datalist id="pfGeoList"></datalist><datalist id="pfStrList"></datalist><datalist id="pfCapList"></datalist>
+      </div>
+      <div class="row ld-in">
+        <label>Edition<input id="pfEd" data-std="edition"></label>
+        <label>Part<input id="pfPart" data-std="part"></label>
+        <label>National annex<input id="pfAnnex" data-std="annex"></label>
+        <label>Amendments<input id="pfAmd" data-std="amendments"></label>
+        <label id="pfFsL">Custom global factor<input id="pfFs" data-std="custom_fs" inputmode="decimal"></label>
+      </div>
+      <p class="small muted" id="pfStdNote"></p>
+    </div>
+
+    <div class="pf-grid">
+      <div class="card">
+        <h2>Soil profile</h2>
+        <div class="row ld-in">
+          <label>Ground level (m)<input id="pfGl" data-soil="ground_level" inputmode="decimal"></label>
+          <label>Groundwater depth (m, blank = none)<input id="pfWd" data-soil="water_depth" inputmode="decimal"></label>
+          <label>Investigation depth (m)<input id="pfInv" data-soil="investigation_depth" inputmode="decimal"></label>
+        </div>
+        <div class="scroll" style="margin-top:8px"><table class="sched pf-soil"><thead><tr><th>Layer</th><th>Type</th><th>Thick. (m)</th><th>γ</th><th>γsat</th><th>cu (kPa)</th><th>φ′ (°)</th><th>SPT N</th><th>qu (MPa)</th><th>NSF</th><th></th></tr></thead><tbody id="pfLayers"></tbody></table></div>
+        <div class="row end"><span class="small muted">γ in kN/m³. A blank cu or φ′ is estimated from SPT N and flagged.</span><button type="button" class="ghost" id="pfAddLayer">Add layer</button></div>
+      </div>
+      <div class="card"><h2>Section</h2><div id="pfSoilSvg" class="pf-soilsvg"></div></div>
+    </div>
+
+    <div class="card">
+      <h2>Pile and constraints</h2>
+      <div class="row ld-in">
+        <label>Material<select id="pfMat" data-pile="material"><option value="concrete">Reinforced concrete</option><option value="steel">Steel</option></select></label>
+        <label>Installation<select id="pfInst" data-pile="installation"><option value="bored">Bored (cast in place)</option><option value="cfa">CFA</option><option value="driven">Driven (precast / steel)</option></select></label>
+        <label>Shape<select id="pfShape" data-pile="shape"><option value="circular">Circular</option><option value="square">Square</option><option value="rectangular">Rectangular</option><option value="hollow_circular">Hollow / spun</option><option value="steel">Steel / custom section</option></select></label>
+        <label data-shapes="circular square rectangular hollow_circular" style="width:200px"><span id="pfSizesL">Sizes to try (mm)</span><input id="pfSizes" data-pile="sizes"></label>
+        <label data-shapes="rectangular">Depth d (mm)<input data-pile="h" data-mm inputmode="decimal"></label>
+        <label data-shapes="rectangular steel">Orientation (°)<input data-pile="angle" inputmode="decimal"></label>
+        <label data-shapes="hollow_circular">Wall thickness (mm)<input data-pile="t" data-mm inputmode="decimal"></label>
+        <label data-shapes="hollow_circular">Toe<select data-pile="toe"><option value="closed">Closed / plugged</option><option value="open">Open</option></select></label>
+        <label data-shapes="steel">Catalogue section<select data-pile="designation" id="pfDes"></select></label>
+        <label data-shapes="steel">Area A (cm², blank = catalogue)<input data-pile="A" data-cm2 inputmode="decimal"></label>
+        <label data-shapes="steel">Perimeter (m)<input data-pile="perimeter" inputmode="decimal"></label>
+        <label data-shapes="steel">I (cm⁴)<input data-pile="I" data-cm4 inputmode="decimal"></label>
+        <label data-shapes="steel">b × h (mm)<span class="unit-in"><input data-pile="b" data-mm inputmode="decimal"><input data-pile="h" data-mm data-alt inputmode="decimal"></span></label>
+        <label data-shapes="steel">Toe area (m²)<input data-pile="toe_area" inputmode="decimal"></label>
+      </div>
+      <div class="row ld-in" style="margin-top:8px">
+        <label>Min. length (m)<input data-c="min_length" inputmode="decimal"></label>
+        <label>Max. length (m)<input data-c="max_length" inputmode="decimal"></label>
+        <label>Min. piles<input data-c="min_piles" inputmode="numeric"></label>
+        <label>Max. piles<input data-c="max_piles" inputmode="numeric"></label>
+        <label>Max. cap length (m)<input data-c="max_cap_L" inputmode="decimal"></label>
+        <label>Max. cap width (m)<input data-c="max_cap_B" inputmode="decimal"></label>
+        <label>Settlement limit (mm)<input data-c="settlement_limit" inputmode="decimal"></label>
+        <label>Lateral deflection limit (mm)<input data-c="lateral_limit" inputmode="decimal"></label>
+        <label>Spacing (× perimeter/π)<input data-c="spacing_factor" inputmode="decimal"></label>
+        <label>Edge to pile face (m)<input data-c="edge" inputmode="decimal"></label>
+        <label>Cap top below ground (m)<input data-c="cap_top_depth" inputmode="decimal"></label>
+        <label>Concrete<select data-c="concrete" id="pfConc"></select></label>
+        <label>Reinforcement<select data-c="rebar" id="pfRebar"></select></label>
+        <label>Pile cover (mm)<input data-c="pile_cover" inputmode="decimal"></label>
+        <label>Cap cover (mm)<input data-c="cap_cover" inputmode="decimal"></label>
+        <label>Pile embedment in cap (mm)<input data-c="embedment" inputmode="decimal"></label>
+        <label style="width:200px">Permitted bar sizes (mm)<input data-c="bars"></label>
+        <label style="width:300px">Construction notes<input data-c="construction"></label>
+      </div>
+    </div>
+
+    <div class="grid2w">
+      <div class="card">
+        <h2>Loads at the column</h2>
+        <p class="small muted">Combinations come from the frame analysis (forces in each combination act together, at the cap top). Add extra actions to a combination, or your own rows.</p>
+        <div class="scroll"><table class="sched"><thead><tr><th>Combination</th><th>Basis</th><th>ΔN</th><th>ΔHx</th><th>ΔHy</th><th>ΔMx</th><th>ΔMy</th><th>T</th></tr></thead><tbody id="pfExtra"></tbody></table></div>
+        <h2 style="margin-top:12px">User combinations (kN, kNm)</h2>
+        <table class="sched"><thead><tr><th>Name</th><th>Type</th><th>N</th><th>Hx</th><th>Hy</th><th>Mx</th><th>My</th><th>T</th><th></th></tr></thead><tbody id="pfCustom"></tbody></table>
+        <div class="row end"><button type="button" class="ghost" id="pfAddCombo">Add combination</button></div>
+      </div>
+      <div class="card">
+        <h2>Layout</h2>
+        <div class="row ld-in">
+          <label>Mode<select data-l="mode" id="pfMode"><option value="auto">Automatic (compare options)</option><option value="manual">Manual</option></select></label>
+          <label data-manual>Number of piles<input data-l="count" inputmode="numeric"></label>
+          <label data-manual>Rows<input data-l="rows" inputmode="numeric"></label>
+          <label data-manual>Spacing (m)<input data-l="spacing" inputmode="decimal"></label>
+          <label data-manual>Rotation (°)<input data-l="rotation" inputmode="decimal"></label>
+        </div>
+        <label data-manual style="margin-top:8px">Pile positions from the column centre, one “x, y” per line in m (optional, overrides the count)<textarea id="pfPos" rows="5" placeholder="-0.675, -0.675&#10;0.675, -0.675"></textarea></label>
+        <div class="row end"><span id="pfStatus" class="small"></span><button type="button" id="pfDesign" disabled>Design piles and cap</button><button type="button" class="ghost" id="pfApply" disabled>Save revision and add to model</button></div>
+      </div>
+    </div>
+
+    <div id="pfResults"></div>
+    <div class="card" id="pfSheetCard" style="display:none">
+      <div class="row v3-ctl">
+        <h2 style="margin:0">Drawing</h2><span class="sp"></span>
+        <button id="pfPrint" class="ghost">Print / PDF</button>
+        <button id="pfDxf" class="ghost">Download DXF</button>
+        <button id="pfSvg" class="ghost">Download SVG</button>
+      </div>
+      <div id="pfSheet" class="sheet" style="margin-top:8px"></div>
+    </div>
+    <div id="pfNote"></div>
   </section>
 
   <section id="loads">

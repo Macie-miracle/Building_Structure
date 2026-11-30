@@ -167,6 +167,55 @@ def detail_dxf(project: dict, element: str) -> dict:
     return {"name": f"{d['kind']}-{d['mark']}.dxf", "dxf": drawing.detail_sheet(d).dxf()}
 
 
+# -- pile foundations ---------------------------------------------------------
+def _pile_info(p, fid: str) -> dict:
+    rec = (p.defaults.get("pile_foundations") or {}).get(fid) or {}
+    return {"project": p.info.name, "project_no": getattr(p.info, "number", ""), "revision": rec.get("revision"),
+            "designer": getattr(p.info, "designer", ""), "checker": getattr(p.info, "checker", "")}
+
+
+def pile_form(project: dict, support: str | None = None, fid: str | None = None) -> dict:
+    from . import piledrawing, piles
+    f = piles.form(Project.from_dict(project), support, fid)
+    f["soil_svg"] = piledrawing.soil_column_svg(f["inputs"]["soil"])
+    return _finite(f)
+
+
+def pile_soil_svg(soil: dict) -> str:
+    from . import piledrawing
+    return piledrawing.soil_column_svg(soil)
+
+
+def pile_design(project: dict, inputs: dict) -> dict:
+    """Design the pile group and cap for one column and draw the A1 sheet."""
+    from . import piledrawing, piles
+    p = Project.from_dict(project)
+    r = piles.design(p, inputs)
+    fid = r["foundation_id"]
+    rec = (p.defaults.get("pile_foundations") or {}).get(fid)
+    saved = bool(rec) and rec.get("input_hash") == r["input_hash"]
+    return {"result": _finite(r), "svg": piledrawing.pile_sheet(r, _pile_info(p, fid) if saved else
+                                                                {**_pile_info(p, fid), "revision": None}).svg(),
+            "saved": saved, "revision": rec.get("revision") if rec else None}
+
+
+def pile_apply(project: dict, inputs: dict) -> dict:
+    """Save the design as a new revision and put the cap and piles in the model."""
+    from . import piles
+    p = Project.from_dict(project)
+    r = piles.design(p, inputs)
+    info = piles.apply_to_model(p, inputs, r)
+    return {"project": p.to_dict(), **info, "disconnected": piles.connectivity(p)}
+
+
+def pile_dxf(project: dict, inputs: dict) -> dict:
+    from . import piledrawing, piles
+    p = Project.from_dict(project)
+    r = piles.design(p, inputs)
+    return {"name": f"pile-foundation-{r['foundation_id']}.dxf",
+            "dxf": piledrawing.pile_sheet(r, _pile_info(p, r["foundation_id"])).dxf()}
+
+
 def _elev(v: float, unit: str) -> str:
     """0.00 m, +3.50 m, -3.00 m (whole numbers in mm), as in the New Project previews."""
     txt = f"{v:.0f}" if unit == "mm" else f"{v:.2f}"
@@ -177,7 +226,8 @@ def _elev(v: float, unit: str) -> str:
 
 _PUBLIC = {"info", "codes", "material", "detailing", "sample", "new_project_preview", "new_project_create",
            "summary", "set_units", "regenerate", "loads_form", "loads_apply",
-           "frame_form", "frame_generate", "diagrams", "detail_elements", "detail", "detail_dxf"}
+           "frame_form", "frame_generate", "diagrams", "detail_elements", "detail", "detail_dxf",
+           "pile_form", "pile_soil_svg", "pile_design", "pile_apply", "pile_dxf"}
 
 
 def call(name: str, args_json: str = "{}") -> str:

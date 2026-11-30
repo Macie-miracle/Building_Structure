@@ -84,8 +84,27 @@ table.ld-levels input { width:90px; }
 .v3-ctl input[type=range] { width:120px; padding:0; }
 .sheet { background:#fff; color:#000; border:1px solid var(--line); border-radius:6px; overflow:auto; }
 .sheet svg { display:block; width:100%; height:auto; background:#fff; }
+.pf-grid { display:grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr); gap:14px; }
+@media (max-width: 1100px) { .pf-grid { grid-template-columns: 1fr; } }
+.pf-soil input, .pf-soil select { width:58px; padding:4px 5px; }
+.pf-soil select { width:78px; }
+.pf-soil input.nm { width:140px; }
+.pf-soilsvg svg { width:100%; height:auto; display:block; }
+.pf-soil button { padding:3px 7px; font-size:12px; }
+.badge { display:inline-block; padding:3px 10px; border-radius:12px; font-weight:600; font-size:12px; color:#fff; }
+.badge.PASS { background:var(--ok); } .badge.FAIL { background:var(--bad); } .badge.INCOMPLETE, .badge.STALE { background:var(--warn); }
+table.pf-opt tr.sel td { background:var(--bg); font-weight:600; }
+#pfExtra input, #pfCustom input, #pfCustom select { width:70px; }
+body.print-piles main > section:not(#piles) { display:none !important; }
 @media print {
-  header, nav, #loading, footer, main > section:not(#detail2d), #detail2d .v3-ctl, #dtInfo, #dtNotes { display:none !important; }
+  body.print-piles #piles > *:not(#pfSheetCard), body.print-piles #pfSheetCard .v3-ctl { display:none !important; }
+  body.print-piles #piles { display:block !important; }
+  body.print-piles #detail2d { display:none !important; }
+  body.print-piles #pfSheetCard { page: a1sheet; }
+}
+@page a1sheet { size: A1 landscape; margin: 8mm; }
+@media print {
+  header, nav, #loading, footer, body:not(.print-piles) main > section:not(#detail2d), #detail2d .v3-ctl, #dtInfo, #dtNotes { display:none !important; }
   body, main, .card, .sheet { background:#fff !important; border:0 !important; padding:0 !important; margin:0 !important; max-width:none !important; }
   #detail2d { display:block !important; }
   @page { size: A3 landscape; margin: 8mm; }
