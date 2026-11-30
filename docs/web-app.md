@@ -5,12 +5,20 @@ Building Structure runs in a web browser with nothing to install. The calculatio
 [Pyodide](https://pyodide.org) (Python compiled to WebAssembly), so every result and calculation trace
 matches the desktop and CLI exactly.
 
+## Opening the app
+
+* Online: **https://macie-miracle.github.io/Building_Structure/** (Chrome or Edge recommended).
+* On Windows: the **Building Structure** icon on the Desktop.
+
+The first visit takes about 20 seconds while the engine loads. After that the browser caches it.
+
 ## Where projects are saved
 
 Use the **Storage** button in the header.
 
 * **GitHub repository (recommended).** Each project is one `.rcs.json` file in a folder of a repository,
-  by default `projects/` in `Macie-miracle/Building_Structure` on `main`. Every Save is a commit, so the
+  by default `projects/` in the private repository `Macie-miracle/Building_Structure_Projects` on `main`
+  (the app's own repository is public, so projects are kept in a separate private one). Every Save is a commit, so the
   repository keeps the full history of every project.
 * **This browser only.** Projects are kept in the browser's local storage. Use *Download current* to
   keep a copy.
@@ -19,7 +27,7 @@ Use the **Storage** button in the header.
 
 1. Open <https://github.com/settings/personal-access-tokens/new>.
 2. Name it "Building Structure", set an expiry, and under *Repository access* choose
-   **Only select repositories** and pick `Building_Structure`.
+   **Only select repositories** and pick `Building_Structure_Projects`.
 3. Under *Permissions → Repository permissions* set **Contents** to **Read and write**.
 4. Generate the token, copy it, and paste it into **Storage → Access token**. Click Save. The app
    checks that the token can write to the repository.
@@ -50,25 +58,25 @@ Example: 2 above-ground floors, 0 basements and 3.5 m heights give Ground Floor 
 +3.50 m and Roof +7.00 m. 3 X spans of 4 m and 2 Y spans of 5 m give a 12 m × 10 m grid with 4 grid
 lines along X and 3 along Y.
 
-## Hosting on Cloudflare Pages
+## Hosting on GitHub Pages
 
-The site is static. Cloudflare builds it from this repository on every push.
+The site is static. `.github/workflows/pages.yml` tests, builds and publishes it on every push to `main`
+(saving a project, which only changes `projects/`, doesn't redeploy).
 
-1. Sign in at <https://dash.cloudflare.com> (a free account is enough).
-2. Go to **Workers & Pages → Create → Pages → Connect to Git**, authorise GitHub, and pick
-   `Building_Structure`.
-3. Build settings:
-   * Production branch: `main`
-   * Framework preset: None
-   * Build command: `python3 scripts/build_web.py`
-   * Build output directory: `site`
-4. Under **Settings → Build → Build watch paths**, exclude `projects/*` so that saving a project
-   doesn't trigger a new deployment.
-5. Save and deploy. The app is then at `https://<project-name>.pages.dev`.
+1. GitHub Pages needs a **public** repository on the free plan, so `Building_Structure` is public and
+   projects live in the private `Building_Structure_Projects` repository. Create that repository once
+   (private, with a README so it has a `main` branch).
+2. In the repository go to **Settings → Pages → Build and deployment** and set **Source** to
+   **GitHub Actions** (one time).
+3. Run the workflow: **Actions → Deploy web app to GitHub Pages → Run workflow** (or push to `main`).
+4. The app is then at **https://macie-miracle.github.io/Building_Structure/**.
 
-Optionally protect the site with **Cloudflare Zero Trust → Access** (free for up to 50 users) so only
-your email address can open it. Projects stay private either way, because they live in the private
-repository and need your token.
+If the repository is public, anything saved in its `projects/` folder is public too. To keep projects
+private, create a separate private repository (for example `Building_Structure_Projects`), give the
+access token access to that repository, and enter it under **Storage → Repository**.
+
+The same `site/` folder also works on any other static host, such as Cloudflare Pages (build command
+`python3 scripts/build_web.py`, output directory `site`).
 
 ## Building locally
 

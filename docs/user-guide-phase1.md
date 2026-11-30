@@ -17,7 +17,7 @@ rcstruct --help              # or: python -m rcstruct --help
 | `rcstruct codes` | Code Manager catalogue: available modules, profiles (National Annexes) and planned codes |
 | `rcstruct params EN1992-1-1` | Every parameter of a code module with value, clause and description |
 | `rcstruct material EN1992-1-1 --fc 30 --fy 500` | Concrete and rebar properties as a calculation trace with clauses (`--units Imperial` to switch) |
-| `rcstruct sample building.rcs.json --code ACI` | Writes the sample 5-storey project (EC2 or ACI) |
+| `rcstruct sample building.rcs.json --code ACI` | Writes the sample 5-storey project (BS, EC2 or ACI) |
 | `rcstruct info building.rcs.json` | Summary and validation (errors / warnings) |
 | `rcstruct combos building.rcs.json [--regenerate] [--limit-state ULS]` | Lists the load combinations with their clauses |
 | `rcstruct units building.rcs.json Imperial` | Switches display units (stored values are unchanged) |
